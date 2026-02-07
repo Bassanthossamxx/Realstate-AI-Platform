@@ -62,6 +62,11 @@ LoginView = extend_schema_view(
 )(LoginView)
 
 
+TokenRefreshView = extend_schema_view(
+    post=extend_schema(tags=['Auth'], summary='Refresh access token (public)'),
+)(TokenRefreshView)
+
+
 class LogoutView(APIView):
     """
     Logout the current user by blacklisting the refresh token.
