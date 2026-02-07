@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.utils.translation import gettext_lazy as _
-from .models import User
+from .models import CustomerInquiry, User
 
 
 @admin.register(User)
@@ -33,4 +33,21 @@ class UserAdmin(BaseUserAdmin):
         if obj:  # Editing an existing object
             return self.readonly_fields
         return []
+
+
+@admin.register(CustomerInquiry)
+class CustomerInquiryAdmin(admin.ModelAdmin):
+    list_display = (
+        'id',
+        'customer',
+        'phone',
+        'project',
+        'unit_id',
+        'interested_in',
+        'is_contacted',
+        'created_at',
+    )
+    list_filter = ('is_contacted', 'interested_in', 'created_at')
+    search_fields = ('customer__email', 'customer__full_name', 'phone')
+    list_select_related = ('customer', 'interested_in', 'project')
 
