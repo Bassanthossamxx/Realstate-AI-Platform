@@ -128,7 +128,7 @@ MeView = extend_schema_view(
 
 
 class CustomerInquiryListCreateView(generics.ListCreateAPIView):
-    queryset = CustomerInquiry.objects.select_related('customer').all()
+    queryset = CustomerInquiry.objects.select_related('customer', 'project').all()
     serializer_class = CustomerInquirySerializer
 
     def get_permissions(self):

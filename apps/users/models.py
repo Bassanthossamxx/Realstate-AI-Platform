@@ -137,9 +137,14 @@ class CustomerInquiry(models.Model):
         null=True,
         verbose_name=_('interested in (unit type)'),
     )
-    # Project/Unit models are not present in the codebase yet.
-    # Store their IDs as optional integers to match the ERD intent.
-    project_id = models.PositiveBigIntegerField(_('project id'), blank=True, null=True)
+    project = models.ForeignKey(
+        'projects.Project',
+        on_delete=models.SET_NULL,
+        related_name='customer_inquiries',
+        blank=True,
+        null=True,
+        verbose_name=_('project'),
+    )
     unit_id = models.PositiveBigIntegerField(_('unit id'), blank=True, null=True)
 
     is_contacted = models.BooleanField(_('is contacted'), default=False)

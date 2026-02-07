@@ -7,6 +7,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 from .models import User, CustomerInquiry
+from apps.projects.models import Project
 from apps.units.models import UnitType
 from apps.core.choices import UserRoles
 from apps.developers.models import Developer
@@ -157,6 +158,11 @@ class CustomerInquirySerializer(serializers.ModelSerializer):
         queryset=UnitType.objects.all(),
         required=True,
     )
+    project = serializers.PrimaryKeyRelatedField(
+        queryset=Project.objects.all(),
+        required=False,
+        allow_null=True,
+    )
 
     class Meta:
         model = CustomerInquiry
@@ -168,7 +174,7 @@ class CustomerInquirySerializer(serializers.ModelSerializer):
             'interested_in',
             'interested_in_name_en',
             'interested_in_name_ar',
-            'project_id',
+            'project',
             'unit_id',
             'is_contacted',
             'created_at',
@@ -179,11 +185,11 @@ class CustomerInquirySerializer(serializers.ModelSerializer):
         if not attrs.get('interested_in'):
             raise serializers.ValidationError({'interested_in': 'This field is required.'})
 
-        project_id = attrs.get('project_id')
+        project = attrs.get('project')
         unit_id = attrs.get('unit_id')
-        if not project_id and not unit_id:
+        if not project and not unit_id:
             raise serializers.ValidationError(
-                'Provide project_id and/or unit_id.'
+                'Provide project and/or unit_id.'
             )
         return attrs
 
