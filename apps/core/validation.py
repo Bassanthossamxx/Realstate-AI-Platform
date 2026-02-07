@@ -108,6 +108,41 @@ def validate_http_https_url(value: str) -> None:
         raise ValidationError(_("Enter a valid URL."))
 
 
+def _coerce_float(value, field_name: str) -> float:
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value.strip())
+        except ValueError:
+            raise ValidationError(_(f"{field_name} must be a number."))
+    raise ValidationError(_(f"{field_name} must be a number."))
+
+
+def validate_lat_lng_json(value) -> None:
+    """Validate map location JSON object with lat/lng keys.
+
+    Expected shape: {"lat": <number>, "lng": <number>}
+    """
+    if _is_blank(value):
+        return
+
+    if not isinstance(value, dict):
+        raise ValidationError(_("Map location must be an object with lat and lng."))
+
+    if "lat" not in value or "lng" not in value:
+        raise ValidationError(_("Map location must include 'lat' and 'lng'."))
+
+    lat = _coerce_float(value.get("lat"), "lat")
+    lng = _coerce_float(value.get("lng"), "lng")
+
+    if not (-90.0 <= lat <= 90.0):
+        raise ValidationError(_("Latitude must be between -90 and 90."))
+
+    if not (-180.0 <= lng <= 180.0):
+        raise ValidationError(_("Longitude must be between -180 and 180."))
+
+
 def validate_markdown_text(value: str) -> None:
     """Lightweight markdown validator.
 
