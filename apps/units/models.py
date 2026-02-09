@@ -77,12 +77,15 @@ class Unit(models.Model):
 
     features = models.ManyToManyField(Feature, blank=True, related_name="units")
     meta = models.JSONField(blank=True, null=True)
+    rejection_comment = models.TextField(blank=True, null=True)
 
     status = models.CharField(
         max_length=20,
         choices=UnitStatus.choices,
         default=UnitStatus.PENDING,
     )
+    is_active = models.BooleanField(default=True)
+    view_count = models.PositiveIntegerField(default=0)
 
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -110,6 +113,10 @@ class Unit(models.Model):
         super().clean()
         if self.finishing_status == FinishingStatus.FINISHED and self.delivery_year is not None:
             raise ValidationError({"delivery_year": "Delivery year must be empty when finished."})
+        if self.has_offer is False and (self.offer_percentage or self.offer_price):
+            raise ValidationError({"has_offer": "Offer fields require has_offer=true."})
+        if self.offer_percentage is not None and self.offer_percentage > 100:
+            raise ValidationError({"offer_percentage": "Offer percentage must be between 0 and 100."})
 
     def __str__(self) -> str:
         return self.title_en

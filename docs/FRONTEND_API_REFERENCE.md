@@ -709,6 +709,128 @@ Types of properties (apartment, villa, office, etc.)
 
 ---
 
+### Units (Public) (`/api/units/`)
+
+Public units for website and mobile app users.
+
+#### List Units (Public)
+
+**Endpoint**: `GET /api/units/`  
+**Authentication**: None (Public)
+
+**Query Parameters**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `search` | string | Search by title, project, developer, unit type, or features |
+| `project` | integer | Filter by project ID |
+| `developer` | integer | Filter by developer ID |
+| `unit_type` | integer | Filter by unit type ID |
+| `features` | string | CSV of feature IDs, e.g. `1,2` |
+| `has_offer` | boolean | Filter by offer status |
+| `is_resale` | boolean | Filter by resale status |
+| `min_price` | number | Minimum price |
+| `max_price` | number | Maximum price |
+| `min_area` | number | Minimum area in sqm |
+| `max_area` | number | Maximum area in sqm |
+| `sort` | string | `price_asc`, `price_desc`, `newest`, `oldest`, `popular` (popular = most viewed) |
+
+**Notes**
+- Only `approved` and `is_active=true` units are returned.
+- List responses include `cover_image` only (no gallery images).
+
+**Success Response** `200 OK`
+
+```json
+[
+  {
+    "id": 21,
+    "project": 10,
+    "project_name_en": "Downtown Views",
+    "project_name_ar": "داون تاون فيوز",
+    "developer": 1,
+    "developer_id": 1,
+    "developer_name_en": "Emaar Properties",
+    "developer_name_ar": "إعمار العقارية",
+    "unit_type": 1,
+    "title_en": "1BR Apartment",
+    "title_ar": "شقة غرفة واحدة",
+    "area_sqm": "85.00",
+    "original_price": "1500000.00",
+    "has_offer": true,
+    "offer_percentage": 10,
+    "cover_image": "http://127.0.0.1:8000/media/units/covers/unit.webp",
+    "status": "approved",
+    "is_active": true,
+    "created_at": "2026-02-07T10:00:00Z",
+    "updated_at": "2026-02-07T10:00:00Z"
+  }
+]
+```
+
+---
+
+#### Get Unit Details (Public)
+
+**Endpoint**: `GET /api/units/{id}/`  
+**Authentication**: None (Public)
+
+**Notes**
+- Only `approved` and `is_active=true` units are visible publicly.
+- Detail responses include gallery `images`.
+
+**Success Response** `200 OK`
+
+```json
+{
+  "id": 21,
+  "project": 10,
+  "project_name_en": "Downtown Views",
+  "project_name_ar": "داون تاون فيوز",
+  "developer": 1,
+  "developer_id": 1,
+  "developer_name_en": "Emaar Properties",
+  "developer_name_ar": "إعمار العقارية",
+  "unit_type": 1,
+  "title_en": "1BR Apartment",
+  "title_ar": "شقة غرفة واحدة",
+  "description_en": "Bright and modern unit.",
+  "description_ar": "وحدة حديثة ومشرقة.",
+  "area_sqm": "85.00",
+  "original_price": "1500000.00",
+  "has_offer": true,
+  "offer_percentage": 10,
+  "cover_image": "http://127.0.0.1:8000/media/units/covers/unit.webp",
+  "status": "approved",
+  "is_active": true,
+  "images": [
+    {"id": 1, "image": "http://127.0.0.1:8000/media/units/images/img1.webp", "created_at": "2026-02-07T10:00:00Z"}
+  ]
+}
+```
+
+---
+
+#### List Special Offer Units
+
+**Endpoint**: `GET /api/units/offers/`  
+**Authentication**: None (Public)
+
+**Notes**
+- Returns only `approved` and `is_active=true` units with `has_offer=true`.
+
+---
+
+#### List Resale Units
+
+**Endpoint**: `GET /api/units/resale/`  
+**Authentication**: None (Public)
+
+**Notes**
+- Returns only `approved` and `is_active=true` units with `is_resale=true`.
+
+---
+
 ### Developers (`/api/developers/`)
 
 Real estate development companies.
@@ -1076,6 +1198,50 @@ Endpoints used by developer portal users to manage their own projects.
 
 ---
 
+### Units (Developer Portal) (`/api/units/`)
+
+#### List My Units
+
+**Endpoint**: `GET /api/units/`  
+**Authentication**: Required (Developer role only)
+
+**Notes**
+- Returns only the authenticated developer's units.
+
+---
+
+#### Create Unit
+
+**Endpoint**: `POST /api/units/`  
+**Authentication**: Required (Developer role only)
+
+**Notes**
+- Unit must belong to one of the developer's approved + active projects.
+- Developer-created units start with `status=pending`.
+- Use `multipart/form-data` for `cover_image` and optional `images`.
+
+---
+
+#### Update Unit
+
+**Endpoint**: `PUT /api/units/{id}/` or `PATCH /api/units/{id}/`  
+**Authentication**: Required (Developer role only)
+
+**Notes**
+- Developer edits reset `status` to `pending` for review.
+
+---
+
+#### Delete Unit (Soft Delete)
+
+**Endpoint**: `DELETE /api/units/{id}/`  
+**Authentication**: Required (Developer role only)
+
+**Notes**
+- Deletes are soft for developers (`is_active=false`).
+
+---
+
 ## Dashboard Endpoints
 
 Admin panel endpoints for staff, managers, content creators, and superusers.
@@ -1175,6 +1341,70 @@ Project moderation and administration for staff, managers, and superusers.
 #### Delete Project (Hard Delete)
 
 **Endpoint**: `DELETE /api/projects/{id}/`  
+**Authentication**: Required (Staff / Manager / Superuser)
+
+---
+
+### Units (Dashboard) (`/api/units/`)
+
+Unit moderation and administration for staff, managers, and superusers.
+
+**Notes**
+- Dashboard responses include approval metadata: `approved_by` and `approved_at`.
+
+#### List Units (All)
+
+**Endpoint**: `GET /api/units/`  
+**Authentication**: Required (Staff / Manager / Superuser)
+
+**Query Parameters**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `search` | string | Search by title, project, developer, unit type, or features |
+| `project` | integer | Filter by project ID |
+| `developer` | integer | Filter by developer ID |
+| `unit_type` | integer | Filter by unit type ID |
+| `features` | string | CSV of feature IDs, e.g. `1,2` |
+| `status` | string | `pending`, `approved`, or `rejected` |
+| `is_active` | boolean | `true` or `false` |
+| `has_offer` | boolean | Filter by offer status |
+| `is_resale` | boolean | Filter by resale status |
+| `min_price` | number | Minimum price |
+| `max_price` | number | Maximum price |
+| `min_area` | number | Minimum area in sqm |
+| `max_area` | number | Maximum area in sqm |
+| `sort` | string | `price_asc`, `price_desc`, `newest`, `oldest`, `popular` (popular = most viewed) |
+
+---
+
+#### Approve or Reject Unit
+
+**Endpoint**: `POST /api/units/{id}/review/`  
+**Authentication**: Required (Staff / Manager / Superuser)
+
+**Request Body**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `approve` | boolean | Yes | `true` to approve, `false` to reject |
+| `rejection_comment` | string | Optional | Optional message on rejection |
+
+---
+
+#### Restore Unit
+
+**Endpoint**: `POST /api/units/{id}/restore/`  
+**Authentication**: Required (Staff / Manager / Superuser)
+
+**Notes**
+- Restores a soft-deleted unit (`is_active=true`).
+
+---
+
+#### Delete Unit (Hard Delete)
+
+**Endpoint**: `DELETE /api/units/{id}/`  
 **Authentication**: Required (Staff / Manager / Superuser)
 
 ---
@@ -1913,6 +2143,7 @@ Project moderation and administration for staff, managers, and superusers.
 | Articles | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Unit Types | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Developers | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Units | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Dashboard CRUD** |
 | Countries (POST/PATCH) | - | - | - | - | ✅ | ✅ | ✅ |
 | Countries (DELETE) | - | - | - | - | - | ✅ | ✅ |
@@ -1927,6 +2158,8 @@ Project moderation and administration for staff, managers, and superusers.
 | Articles (POST/PATCH/DELETE) | - | - | - | ✅ | - | ✅ | ✅ |
 | Unit Types (POST/PATCH) | - | - | - | - | ✅ | ✅ | ✅ |
 | Unit Types (DELETE) | - | - | - | - | - | ✅ | ✅ |
+| Units (POST/PATCH) | - | - | ✅ | - | ✅ | ✅ | ✅ |
+| Units (DELETE) | - | - | ✅ | - | - | ✅ | ✅ |
 | Developers (POST/PATCH) | - | - | - | - | ✅ | ✅ | ✅ |
 | Developers (DELETE) | - | - | - | - | - | ✅ | ✅ |
 | **Customer Features** |
@@ -1979,6 +2212,7 @@ Most list endpoints support text search via `?search=query`:
 - Unit Types: `name_en`, `name_ar`
 - Articles: `title_en`, `title_ar`
 - Developers: `name_en`, `name_ar`
+- Units: `title_en`, `title_ar`, `project`, `developer`, `unit_type`, `features`
 
 **Example**:
 ```
