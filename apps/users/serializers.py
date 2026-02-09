@@ -6,10 +6,12 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.utils import timezone
-from .models import User, CustomerInquiry
+from .models import User, CustomerInquiry, Favorite
 from apps.projects.models import Project
-from apps.units.models import UnitType
-from apps.core.choices import UserRoles
+from apps.projects.serializers import ProjectListSerializer
+from apps.units.models import UnitType, Unit
+from apps.units.serializers import UnitListSerializer
+from apps.core.choices import ProjectStatus, UnitStatus, UserRoles
 from apps.developers.models import Developer
 
 
@@ -208,6 +210,84 @@ class CustomerInquiryContactSerializer(serializers.ModelSerializer):
     class Meta:
         model = CustomerInquiry
         fields = ['is_contacted']
+
+
+class FavoriteListSerializer(serializers.ModelSerializer):
+    item_type = serializers.SerializerMethodField()
+    project = ProjectListSerializer(read_only=True)
+    unit = UnitListSerializer(read_only=True)
+
+    class Meta:
+        model = Favorite
+        fields = [
+            "id",
+            "item_type",
+            "project",
+            "unit",
+            "created_at",
+        ]
+
+    def get_item_type(self, obj) -> str:
+        return "project" if obj.project_id else "unit"
+
+
+class FavoriteCreateSerializer(serializers.ModelSerializer):
+    project = serializers.PrimaryKeyRelatedField(
+        queryset=Project.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    unit = serializers.PrimaryKeyRelatedField(
+        queryset=Unit.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+
+    class Meta:
+        model = Favorite
+        fields = [
+            "id",
+            "project",
+            "unit",
+            "created_at",
+        ]
+        read_only_fields = ["id", "created_at"]
+
+    def validate(self, attrs):
+        project = attrs.get("project")
+        unit = attrs.get("unit")
+
+        if project and unit:
+            raise serializers.ValidationError(
+                "Provide only one target: project or unit."
+            )
+        if not project and not unit:
+            raise serializers.ValidationError(
+                "Provide a project or unit to favorite."
+            )
+
+        if project:
+            if project.status != ProjectStatus.APPROVED or not project.is_active:
+                raise serializers.ValidationError({"project": "Project must be approved and active."})
+
+        if unit:
+            if unit.status != UnitStatus.APPROVED or not unit.is_active:
+                raise serializers.ValidationError({"unit": "Unit must be approved and active."})
+
+        return attrs
+
+    def create(self, validated_data):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        project = validated_data.get("project")
+        unit = validated_data.get("unit")
+
+        favorite, _created = Favorite.objects.get_or_create(
+            user=user,
+            project=project,
+            unit=unit,
+        )
+        return favorite
 
 
 class AdminUserSerializer(serializers.ModelSerializer):

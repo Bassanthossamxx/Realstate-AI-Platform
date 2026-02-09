@@ -1,6 +1,6 @@
 # Real-state Final Steps Roadmap
 
-## 1) Units: Models + Endpoints
+## 1) Units: Models + Endpoints "DONE"
 - Build full unit models with required attributes.
 - Implement endpoints for:
   - Dashboard (staff/manager/superuser)
@@ -202,7 +202,7 @@ also use our vaslidation core.validations.py and choices.py and storage.py and m
 - Expose audit logs only to managers.
 - Ensure the log shows who did what and when.
 
-## 5) Favorites / Likes endpoints (customer)
+## 5) Favorites / Likes endpoints (customer) "DONE"
 - Allow customers to like projects and units.
 - Provide endpoints:
   - Add favorite & List favorites & Remove favorite
@@ -212,15 +212,15 @@ also use our vaslidation core.validations.py and choices.py and storage.py and m
 - Enable comparison for projects (project vs project).
 - Restrict comparisons to same type only.
 
-## 7) Special Offers Units endpoint
+## 7) Special Offers Units endpoint "DONE"
 - Add endpoint to return units with a sale/offer flag.
 
-## 8) Resell Units endpoint
+## 8) Resell Units endpoint "DONE"
 - Add endpoint to return units marked for resale.
 
-## 9) Documentation Split
+## 9) Documentation Split 
 - add final units endpoints when finish in `FRONTEND_API_REFERENCE.md`.
-- other systems "compare,search , favourite , .." documentation to `FRONTEND_API_REFERENCE_systems.md`.
+- other systems "compare,search , favourite , .." documentation to `FRONTE+ND_API_REFERENCE_systems.md`.
 
 ## 10) Rec/Chat Service (Django only vs FastAPI)
 

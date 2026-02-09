@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.utils.translation import gettext_lazy as _
-from .models import CustomerInquiry, User
+from .models import CustomerInquiry, Favorite, User
 
 
 @admin.register(User)
@@ -50,4 +50,18 @@ class CustomerInquiryAdmin(admin.ModelAdmin):
     list_filter = ('is_contacted', 'interested_in', 'created_at')
     search_fields = ('customer__email', 'customer__full_name', 'phone')
     list_select_related = ('customer', 'interested_in', 'project')
+
+
+@admin.register(Favorite)
+class FavoriteAdmin(admin.ModelAdmin):
+    list_display = (
+        'id',
+        'user',
+        'project',
+        'unit',
+        'created_at',
+    )
+    list_filter = ('created_at',)
+    search_fields = ('user__email', 'user__full_name')
+    list_select_related = ('user', 'project', 'unit')
 

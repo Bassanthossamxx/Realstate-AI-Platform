@@ -1,8 +1,15 @@
 from django.urls import path
 
-from .views import CustomerInquiryListCreateView, CustomerInquiryContactUpdateView
+from .views import (
+    CustomerInquiryListCreateView,
+    CustomerInquiryContactUpdateView,
+    FavoriteListCreateView,
+    FavoriteDestroyView,
+)
 
 urlpatterns = [
     path('inqury/', CustomerInquiryListCreateView.as_view(), name='customer_inqury'),
     path('inqury/<int:pk>/contacted/', CustomerInquiryContactUpdateView.as_view(), name='customer_inqury_contacted'),
+    path('favorites/', FavoriteListCreateView.as_view(), name='customer_favorites'),
+    path('favorites/<int:pk>/', FavoriteDestroyView.as_view(), name='customer_favorite_delete'),
 ]

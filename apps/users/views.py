@@ -12,9 +12,11 @@ from .serializers import (
     CustomTokenObtainPairSerializer,
     CustomerInquirySerializer,
     CustomerInquiryContactSerializer,
+    FavoriteCreateSerializer,
+    FavoriteListSerializer,
     token_expiry_info,
 )
-from .models import User, CustomerInquiry
+from .models import User, CustomerInquiry, Favorite
 
 
 class RegisterView(generics.CreateAPIView):
@@ -160,4 +162,65 @@ class CustomerInquiryContactUpdateView(generics.UpdateAPIView):
 CustomerInquiryContactUpdateView = extend_schema_view(
     patch=extend_schema(tags=['Dashboard - Customer'], summary='Mark inquiry contacted (staff+)'),
 )(CustomerInquiryContactUpdateView)
+
+
+class FavoriteListCreateView(generics.ListCreateAPIView):
+    def get_queryset(self):
+        return (
+            Favorite.objects.filter(user=self.request.user)
+            .select_related(
+                "project",
+                "project__developer",
+                "unit",
+                "unit__project",
+                "unit__developer",
+            )
+            .order_by("-created_at")
+        )
+
+    def get_permissions(self):
+        return [IsCustomer()]
+
+    def get_serializer_class(self):
+        if self.request.method in ["GET", "HEAD", "OPTIONS"]:
+            return FavoriteListSerializer
+        return FavoriteCreateSerializer
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        favorite = serializer.save()
+
+        response_serializer = FavoriteListSerializer(
+            favorite,
+            context={"request": request},
+        )
+        return Response(response_serializer.data, status=status.HTTP_201_CREATED)
+
+
+FavoriteListCreateView = extend_schema_view(
+    get=extend_schema(
+        tags=['Website/App - Customer'],
+        summary='List favorites (customer)',
+        description='Returns favorites with project/unit payloads matching the project/unit list',
+    ),
+    post=extend_schema(
+        tags=['Website/App - Customer'],
+        summary='Add favorite (customer)',
+        description='Returns the created favorite with project/unit payloads matching the list',
+    ),
+)(FavoriteListCreateView)
+
+
+class FavoriteDestroyView(generics.DestroyAPIView):
+    def get_queryset(self):
+        return Favorite.objects.filter(user=self.request.user)
+
+    def get_permissions(self):
+        return [IsCustomer()]
+
+
+FavoriteDestroyView = extend_schema_view(
+    delete=extend_schema(tags=['Website/App - Customer'], summary='Remove favorite (customer)'),
+)(FavoriteDestroyView)
 

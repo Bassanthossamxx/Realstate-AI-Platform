@@ -1082,6 +1082,93 @@ Submit inquiries about properties.
 
 ---
 
+### Favorites / Likes (`/api/customer/favorites/`)
+
+Allow customers to like (favorite) projects and units.
+
+**Notes**
+- Favorites are stored with timestamps for future recommendations and popularity insights.
+- Only one target is allowed per request: project or unit.
+- `project` uses the same payload as Projects list response; `unit` uses the same payload as Units list response.
+
+#### List Favorites
+
+**Endpoint**: `GET /api/customer/favorites/`  
+**Authentication**: Required (Customer role only)
+
+**Success Response** `200 OK`
+
+```json
+[
+  {
+    "id": 1,
+    "item_type": "project",
+    "project": {
+      "id": 10,
+      /* Lines omitted: same as Projects list response */
+      "cover_image": "http://127.0.0.1:8000/media/projects/covers/project.webp"
+    },
+    "unit": null,
+    "created_at": "2026-02-09T10:00:00Z"
+  }
+]
+```
+
+#### Add Favorite
+
+**Endpoint**: `POST /api/customer/favorites/`  
+**Authentication**: Required (Customer role only)
+
+**Request Body**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `project` | integer | Conditional | Project ID (use one of project or unit) |
+| `unit` | integer | Conditional | Unit ID (use one of project or unit) |
+
+**Example Request**
+
+```json
+{
+  "project": 10
+}
+```
+
+**Success Response** `201 Created`
+
+```json
+{
+  "id": 1,
+  "item_type": "project",
+  "project": {
+    "id": 10,
+    /* Lines omitted: same as Projects list response */
+    "cover_image": "http://127.0.0.1:8000/media/projects/covers/project.webp"
+  },
+  "unit": null,
+  "created_at": "2026-02-09T10:00:00Z"
+}
+```
+
+**Error Responses**
+
+```json
+// 400 - Both project and unit provided
+{"non_field_errors": ["Provide only one target: project or unit."]}
+
+// 400 - No target provided
+{"non_field_errors": ["Provide a project or unit to favorite."]}
+```
+
+#### Remove Favorite
+
+**Endpoint**: `DELETE /api/customer/favorites/{id}/`  
+**Authentication**: Required (Customer role only)
+
+**Success Response** `204 No Content`
+
+---
+
 ## Developer Portal Endpoints
 
 Endpoints used by developer portal users to manage their own projects.
@@ -2164,6 +2251,7 @@ Unit moderation and administration for staff, managers, and superusers.
 | Developers (DELETE) | - | - | - | - | - | ✅ | ✅ |
 | **Customer Features** |
 | Inquiry (POST) | - | ✅ | - | - | - | - | - |
+| Favorites (GET/POST/DELETE) | - | ✅ | - | - | - | - | - |
 | Inquiries (GET) | - | - | - | - | ✅ | ✅ | ✅ |
 | Inquiry Contact (PATCH) | - | - | - | - | ✅ | ✅ | ✅ |
 | **User Management** |

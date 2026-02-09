@@ -158,3 +158,45 @@ class CustomerInquiry(models.Model):
 
     def __str__(self):
         return f"Inquiry #{self.id} by {self.customer_id}"
+
+
+class Favorite(models.Model):
+    user = models.ForeignKey(
+        "users.User",
+        on_delete=models.CASCADE,
+        related_name="favorites",
+    )
+    project = models.ForeignKey(
+        "projects.Project",
+        on_delete=models.CASCADE,
+        related_name="favorites",
+        blank=True,
+        null=True,
+    )
+    unit = models.ForeignKey(
+        "units.Unit",
+        on_delete=models.CASCADE,
+        related_name="favorites",
+        blank=True,
+        null=True,
+    )
+    created_at = models.DateTimeField(_("created at"), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _("favorite")
+        verbose_name_plural = _("favorites")
+        ordering = ["-created_at"]
+        unique_together = [
+            ("user", "project"),
+            ("user", "unit"),
+        ]
+        indexes = [
+            models.Index(fields=["user", "created_at"]),
+            models.Index(fields=["project", "created_at"]),
+            models.Index(fields=["unit", "created_at"]),
+        ]
+
+    def __str__(self) -> str:
+        if self.project_id:
+            return f"Favorite project {self.project_id} by {self.user_id}"
+        return f"Favorite unit {self.unit_id} by {self.user_id}"
