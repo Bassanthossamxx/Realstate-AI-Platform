@@ -76,6 +76,78 @@ Public-facing endpoints for website and mobile app users.
 
 ---
 
+### Global Search (`/api/search/`)
+
+Search units and projects with a single query.
+
+**Endpoint**: `GET /api/search/`  
+**Authentication**: None (Public)
+
+**Query Parameters**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `query` | string | Search text applied to both units and projects |
+| `limit` | integer | Max items per section (default: 20) |
+
+**Success Response** `200 OK`
+
+```json
+{
+  "units": [
+    {
+      "id": 21,
+      /* Lines omitted: same as Units list response */
+      "cover_image": "http://127.0.0.1:8000/media/units/covers/unit.webp"
+    }
+  ],
+  "projects": [
+    {
+      "id": 10,
+      /* Lines omitted: same as Projects list response */
+      "cover_image": "http://127.0.0.1:8000/media/projects/covers/project.webp"
+    }
+  ]
+}
+```
+
+**Notes**
+- Results are returned in separate arrays: `units` and `projects`.
+- Only `approved` and `is_active=true` items are returned.
+- Search history is stored for customers (by user) and guests (by IP).
+
+#### Search History
+
+**Endpoint**: `GET /api/search/history/`  
+**Authentication**: Optional (Customer token returns their history; guests use IP)
+
+**Query Parameters**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `limit` | integer | Max history items (default: 20) |
+
+**Success Response** `200 OK`
+
+```json
+[
+  {
+    "id": 1,
+    "query": "cairo",
+    "filters": null,
+    "results_units": 20,
+    "results_projects": 12,
+    "created_at": "2026-02-09T14:00:00Z"
+  }
+]
+```
+
+**Notes**
+- If authenticated and role is not `customer`, returns `403`.
+- For guests, history is scoped to the request IP address.
+
+---
+
 ### Authentication (`/api/auth/`)
 
 #### Register User
@@ -2334,6 +2406,7 @@ Unit moderation and administration for staff, managers, and superusers.
 | Unit Types | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Developers | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Units | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Global Search | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Dashboard CRUD** |
 | Countries (POST/PATCH) | - | - | - | - | ✅ | ✅ | ✅ |
 | Countries (DELETE) | - | - | - | - | - | ✅ | ✅ |

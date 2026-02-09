@@ -187,16 +187,17 @@ also use our vaslidation core.validations.py and choices.py and storage.py and m
 
 
 
-## 2) Global Search + Search History
+## 2) Global Search + Search History "DONE"
 - Implement search across units, projects, and developers for home page.
 - Store search history:
   - Authenticated users: save per user.
   - Public users: save per IP (or session identifier).
 
-## 3) Behavior Tracking for Recommendations
-- Track customer/public sessions to gather signals for AI recommendations.
-- Define what events to capture (views, clicks, favorites, inquiries, etc.).
-
+## 3) Behavior Tracking for using in dashbaoard to see customer and any guest events tracking based on access token or ip address or any other way and will be used in Recommendation system too 
+- Track customer/public sessions to gather signals.
+- Define what events to capture (views, clicks, favorites, inquiries,searching, etc.).
+Discover tracking system context
+and have endpoint in dashboard "customers/events" under Dashboard - Customer
 ## 4) Audit System (Staff/Developer Actions)
 - Track actions by developers, staff, and managers.
 - Expose audit logs only to managers.

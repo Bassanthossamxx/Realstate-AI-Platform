@@ -26,6 +26,8 @@ urlpatterns = [
     path("api/dashboard/", include("apps.users.dashboard_urls")),
     # Core API
     path("api/", include("apps.core.urls")),
+    # Systems API
+    path("api/", include("apps.systems.urls")),
     # Units API
     path("api/", include("apps.units.urls")),
     # Developers API

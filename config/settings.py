@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.projects",
     "apps.developers",
+    "apps.systems",
     ]
 
 REST_FRAMEWORK = {
@@ -178,6 +179,7 @@ SPECTACULAR_SETTINGS = {
         {"name": "Auth - Website/App", "description": "Website/app authentication endpoints."},
         {"name": "Auth - Developer Portal", "description": "Developer portal authentication endpoints."},
         {"name": "Website/App - Core", "description": "Public core endpoints (countries, cities, sliders, ads, features, articles)."},
+        {"name": "Website/App - Search", "description": "Global search endpoint for projects and units."},
         {"name": "Dashboard - Core", "description": "Dashboard core endpoints (list/retrieve/create/update/delete)."},
         {"name": "Website/App - Developers", "description": "Public developers endpoints."},
         {"name": "Dashboard - Developers", "description": "Dashboard developers write/delete endpoints."},
