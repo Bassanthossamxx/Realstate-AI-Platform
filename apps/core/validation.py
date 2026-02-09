@@ -159,6 +159,30 @@ def validate_markdown_text(value: str) -> None:
         raise ValidationError(_("Content contains invalid null characters."))
 
 
+_PLAN_CHOICES = {"monthly", "quarterly", "half_year", "yearly"}
+
+
+def validate_plan_amount_json(value) -> None:
+    """Validate JSON object with plan + amount keys.
+
+    Expected shape: {"plan": "monthly|quarterly|half_year|yearly", "amount": <number>}
+    """
+    if _is_blank(value):
+        return
+
+    if not isinstance(value, dict):
+        raise ValidationError(_("Value must be an object with plan and amount."))
+
+    plan = value.get("plan")
+    if plan not in _PLAN_CHOICES:
+        raise ValidationError(_("plan must be one of: monthly, quarterly, half_year, yearly."))
+
+    amount = value.get("amount")
+    amount_value = _coerce_float(amount, "amount")
+    if amount_value < 0:
+        raise ValidationError(_("amount must be 0 or greater."))
+
+
 IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "webp"]
 
 # Use this when the field explicitly allows multiple formats.

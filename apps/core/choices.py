@@ -30,6 +30,28 @@ class UnitStatus(models.TextChoices):
     REJECTED = "rejected", "Rejected"
 
 
+class PurchaseType(models.TextChoices):
+    DEVELOPER = "developer", "Developer"
+    INDIVIDUAL = "individual", "Individual"
+
+
+class InstallmentPlan(models.TextChoices):
+    MONTHLY = "monthly", "Monthly"
+    QUARTERLY = "quarterly", "Quarterly"
+    HALF_YEAR = "half_year", "Half Year"
+    YEARLY = "yearly", "Yearly"
+
+
+class FinishingStatus(models.TextChoices):
+    FINISHED = "finished", "Finished"
+    STILL = "still", "Still"
+
+
+class DeliveryType(models.TextChoices):
+    LUXURY = "luxury", "Luxury"
+    SUPER_LUXURY = "super_luxury", "Super Luxury"
+
+
 class AddedByRoles(models.TextChoices):
     MANAGER = "manager", "Manager"
     STAFF = "staff", "Staff"
