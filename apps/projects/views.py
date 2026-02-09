@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.filters import SearchFilter
 from rest_framework.permissions import AllowAny
@@ -271,11 +272,15 @@ class ProjectReviewView(APIView):
 		if approve:
 			project.status = ProjectStatus.APPROVED
 			project.rejection_comment = None
+			project.approved_by = request.user
+			project.approved_at = timezone.now()
 		else:
 			project.status = ProjectStatus.REJECTED
 			project.rejection_comment = rejection_comment
+			project.approved_by = None
+			project.approved_at = None
 
-		project.save(update_fields=["status", "rejection_comment"])
+		project.save(update_fields=["status", "rejection_comment", "approved_by", "approved_at"])
 
 		response_serializer = ProjectDetailSerializer(project, context={"request": request})
 		return Response(response_serializer.data, status=status.HTTP_200_OK)

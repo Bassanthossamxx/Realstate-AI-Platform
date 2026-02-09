@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 
 from apps.core.choices import AddedByRoles, ProjectStatus, UserRoles
@@ -67,6 +68,8 @@ class ProjectBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
             "rejection_comment",
             "created_by",
             "created_by_role",
+            "approved_by",
+            "approved_at",
             "created_at",
             "updated_at",
         ]
@@ -77,9 +80,26 @@ class ProjectBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
             "rejection_comment",
             "created_by",
             "created_by_role",
+            "approved_by",
+            "approved_at",
             "created_at",
             "updated_at",
         ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is None or not user.is_authenticated:
+            data.pop("approved_by", None)
+            data.pop("approved_at", None)
+            return data
+
+        if user.role not in {UserRoles.STAFF, UserRoles.MANAGER, UserRoles.SUPERUSER}:
+            data.pop("approved_by", None)
+            data.pop("approved_at", None)
+
+        return data
 
     def get_features(self, obj: Project) -> list[dict]:
         return [
@@ -165,7 +185,15 @@ class ProjectWriteSerializer(ProjectBaseSerializer):
         if user is not None and user.is_authenticated:
             validated_data["created_by"] = user
             validated_data["created_by_role"] = self._resolve_created_by_role(user)
-            validated_data["status"] = self._resolve_status(user)
+            status = self._resolve_status(user)
+            validated_data["status"] = status
+            if status == ProjectStatus.APPROVED and user.role in {
+                UserRoles.STAFF,
+                UserRoles.MANAGER,
+                UserRoles.SUPERUSER,
+            }:
+                validated_data["approved_by"] = user
+                validated_data["approved_at"] = timezone.now()
 
         project = super().create(validated_data)
 
@@ -186,6 +214,8 @@ class ProjectWriteSerializer(ProjectBaseSerializer):
             # Developer edits re-pend the project for review.
             validated_data["status"] = ProjectStatus.PENDING
             validated_data["rejection_comment"] = None
+            validated_data["approved_by"] = None
+            validated_data["approved_at"] = None
 
         project = super().update(instance, validated_data)
 

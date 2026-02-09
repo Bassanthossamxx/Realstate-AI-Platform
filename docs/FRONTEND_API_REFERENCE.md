@@ -1086,6 +1086,9 @@ Admin panel endpoints for staff, managers, content creators, and superusers.
 
 Project moderation and administration for staff, managers, and superusers.
 
+**Notes**
+- Dashboard responses include approval metadata: `approved_by` and `approved_at`.
+
 #### List Projects (All)
 
 **Endpoint**: `GET /api/projects/`  
@@ -1105,6 +1108,22 @@ Project moderation and administration for staff, managers, and superusers.
 
 **Notes**
 - Returns both active and inactive projects.
+- Dashboard responses include approval metadata: `approved_by` and `approved_at`.
+
+**Success Response** `200 OK`
+
+```json
+[
+  {
+    "id": 12,
+    "title_en": "River Park",
+    "status": "approved",
+    "approved_by": 8,
+    "approved_at": "2026-02-07T09:15:00Z",
+    "is_active": true
+  }
+]
+```
 
 ---
 
@@ -1135,7 +1154,9 @@ Project moderation and administration for staff, managers, and superusers.
 {
   "id": 12,
   "status": "rejected",
-  "rejection_comment": "Please update the location map and gallery images."
+  "rejection_comment": "Please update the location map and gallery images.",
+  "approved_by": null,
+  "approved_at": null
 }
 ```
 

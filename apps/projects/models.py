@@ -73,10 +73,18 @@ class Project(models.Model):
 		blank=True,
 		null=True,
 	)
+	approved_by = models.ForeignKey(
+		settings.AUTH_USER_MODEL,
+		on_delete=models.SET_NULL,
+		related_name="approved_projects",
+		blank=True,
+		null=True,
+	)
 	created_by_role = models.CharField(
 		max_length=20,
 		choices=AddedByRoles.choices,
 	)
+	approved_at = models.DateTimeField(blank=True, null=True)
 
 	created_at = models.DateTimeField(auto_now_add=True)
 	updated_at = models.DateTimeField(auto_now=True)
