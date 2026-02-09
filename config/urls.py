@@ -30,6 +30,8 @@ urlpatterns = [
     path("api/", include("apps.units.urls")),
     # Developers API
     path("api/", include("apps.developers.urls")),
+    # Projects API
+    path("api/", include("apps.projects.urls")),
     # Swagger
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path(

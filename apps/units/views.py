@@ -25,10 +25,10 @@ class UnitTypeViewSet(viewsets.ModelViewSet):
 
 
 UnitTypeViewSet = extend_schema_view(
-	list=extend_schema(tags=['Units'], summary='List unit types (public)'),
-	retrieve=extend_schema(tags=['Units'], summary='Retrieve unit type (public)'),
-	create=extend_schema(tags=['Units'], summary='Create unit type (staff+)'),
-	update=extend_schema(tags=['Units'], summary='Update unit type (staff+)'),
-	partial_update=extend_schema(tags=['Units'], summary='Partially update unit type (staff+)'),
-	destroy=extend_schema(tags=['Units'], summary='Delete unit type (manager+)'),
+	list=extend_schema(tags=['Website/App - Unit Types'], summary='List unit types (public)'),
+	retrieve=extend_schema(tags=['Website/App - Unit Types'], summary='Retrieve unit type (public)'),
+	create=extend_schema(tags=['Dashboard - Unit Types'], summary='Create unit type (staff+)'),
+	update=extend_schema(tags=['Dashboard - Unit Types'], summary='Update unit type (staff+)'),
+	partial_update=extend_schema(tags=['Dashboard - Unit Types'], summary='Partially update unit type (staff+)'),
+	destroy=extend_schema(tags=['Dashboard - Unit Types'], summary='Delete unit type (manager+)'),
 )(UnitTypeViewSet)

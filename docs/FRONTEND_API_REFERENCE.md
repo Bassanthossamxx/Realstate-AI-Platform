@@ -8,9 +8,10 @@
 1. [Overview](#overview)
 2. [Authentication & Authorization](#authentication--authorization)
 3. [Website/App Endpoints (Public & Customer)](#websiteapp-endpoints)
-4. [Dashboard Endpoints (Staff & Management)](#dashboard-endpoints)
-5. [User Roles & Permissions Matrix](#user-roles--permissions-matrix)
-6. [Common Patterns & Best Practices](#common-patterns--best-practices)
+4. [Developer Portal Endpoints](#developer-portal-endpoints)
+5. [Dashboard Endpoints (Staff & Management)](#dashboard-endpoints)
+6. [User Roles & Permissions Matrix](#user-roles--permissions-matrix)
+7. [Common Patterns & Best Practices](#common-patterns--best-practices)
 
 ---
 
@@ -766,9 +767,138 @@ Real estate development companies.
 
 ---
 
+### Projects (Public) (`/api/projects/`)
+
+Public projects for website and mobile app users.
+
+#### List Projects (Public)
+
+**Endpoint**: `GET /api/projects/`  
+**Authentication**: None (Public)
+
+**Query Parameters**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `search` | string | Search by project title, developer name, country name, city name, or feature names |
+| `developer` | integer | Filter by developer ID |
+| `country` | integer | Filter by country ID |
+| `city` | integer | Filter by city ID |
+| `features` | string | CSV of feature IDs, e.g. `1,2,3` |
+
+**Notes**
+- Only `approved` and `is_active=true` projects are returned, even when filters are provided.
+- List responses include `cover_image` only (no gallery images).
+
+**Success Response** `200 OK`
+
+```json
+[
+  {
+    "id": 10,
+    "developer": 1,
+    "developer_name_en": "Emaar Properties",
+    "developer_name_ar": "إعمار العقارية",
+    "country": 1,
+    "country_name_en": "Egypt",
+    "country_name_ar": "مصر",
+    "city": 2,
+    "city_name_en": "Cairo",
+    "city_name_ar": "القاهرة",
+    "title_en": "Downtown Views",
+    "title_ar": "داون تاون فيوز",
+    "badge_en": "New",
+    "badge_ar": "جديد",
+    "description_en": "Modern living in the heart of the city.",
+    "description_ar": "حياة عصرية في قلب المدينة.",
+    "location_text": "New Cairo",
+    "starting_price": "2500000.00",
+    "cover_image": "http://127.0.0.1:8000/media/projects/covers/project.webp",
+    "map_location": {"lat": 30.05, "lng": 31.25},
+    "status": "approved",
+    "appear_on_home_page": true,
+    "is_active": true,
+    "links": null,
+    "meta": null,
+    "features": [
+      {"id": 1, "name_en": "Pool", "name_ar": "حمام سباحة"}
+    ],
+    "rejection_comment": null,
+    "created_by": 5,
+    "created_by_role": "staff",
+    "created_at": "2026-02-03T14:00:00Z",
+    "updated_at": "2026-02-05T09:30:00Z"
+  }
+]
+```
+
+---
+
+#### Get Project Details (Public)
+
+**Endpoint**: `GET /api/projects/{id}/`  
+**Authentication**: None (Public)
+
+**Notes**
+- Only `approved` and `is_active=true` projects are visible publicly.
+- Detail responses include gallery `images` and developer details.
+
+**Success Response** `200 OK`
+
+```json
+{
+  "id": 10,
+  "developer": 1,
+  "developer_name_en": "Emaar Properties",
+  "developer_name_ar": "إعمار العقارية",
+  "developer_logo": "http://127.0.0.1:8000/media/developers/logos/emaar.jpg",
+  "developer_website_url": "https://www.emaar.com",
+  "developer_description_en": "Leading real estate developer in the Middle East.",
+  "developer_description_ar": "شركة عقارية رائدة في الشرق الأوسط.",
+  "country": 1,
+  "country_name_en": "Egypt",
+  "country_name_ar": "مصر",
+  "city": 2,
+  "city_name_en": "Cairo",
+  "city_name_ar": "القاهرة",
+  "title_en": "Downtown Views",
+  "title_ar": "داون تاون فيوز",
+  "badge_en": "New",
+  "badge_ar": "جديد",
+  "description_en": "Modern living in the heart of the city.",
+  "description_ar": "حياة عصرية في قلب المدينة.",
+  "location_text": "New Cairo",
+  "starting_price": "2500000.00",
+  "cover_image": "http://127.0.0.1:8000/media/projects/covers/project.webp",
+  "map_location": {"lat": 30.05, "lng": 31.25},
+  "status": "approved",
+  "appear_on_home_page": true,
+  "is_active": true,
+  "links": null,
+  "meta": null,
+  "features": [
+    {"id": 1, "name_en": "Pool", "name_ar": "حمام سباحة"}
+  ],
+  "rejection_comment": null,
+  "created_by": 5,
+  "created_by_role": "staff",
+  "created_at": "2026-02-03T14:00:00Z",
+  "updated_at": "2026-02-05T09:30:00Z",
+  "images": [
+    {"id": 1, "image": "http://127.0.0.1:8000/media/projects/images/img1.webp", "created_at": "2026-02-03T14:00:00Z"},
+    {"id": 2, "image": "http://127.0.0.1:8000/media/projects/images/img2.webp", "created_at": "2026-02-03T14:00:00Z"}
+  ]
+}
+```
+
+---
+
 ### Customer Inquiries (`/api/customer/inqury/`)
 
 Submit inquiries about properties.
+
+**Website/App**: Create inquiry only.  
+**Dashboard**: List inquiries + mark contacted.
 
 #### Create Inquiry
 
@@ -830,9 +960,201 @@ Submit inquiries about properties.
 
 ---
 
+## Developer Portal Endpoints
+
+Endpoints used by developer portal users to manage their own projects.
+
+---
+
+### Projects (Developer Portal) (`/api/projects/`)
+
+#### List My Projects
+
+**Endpoint**: `GET /api/projects/`  
+**Authentication**: Required (Developer role only)
+
+**Notes**
+- Returns only the authenticated developer's projects (all statuses).
+- List responses include `cover_image` only (no gallery images).
+
+**Success Response** `200 OK`
+
+```json
+[
+  {
+    "id": 12,
+    "developer": 1,
+    "developer_name_en": "Emaar Properties",
+    "developer_name_ar": "إعمار العقارية",
+    "country": 1,
+    "country_name_en": "Egypt",
+    "country_name_ar": "مصر",
+    "city": 2,
+    "city_name_en": "Cairo",
+    "city_name_ar": "القاهرة",
+    "title_en": "River Park",
+    "title_ar": "ريفير بارك",
+    "description_en": "A riverside community.",
+    "description_ar": "مجتمع بجانب النهر.",
+    "location_text": "New Capital",
+    "starting_price": "1900000.00",
+    "cover_image": "http://127.0.0.1:8000/media/projects/covers/project.webp",
+    "status": "pending",
+    "is_active": true,
+    "rejection_comment": null,
+    "created_at": "2026-02-06T12:00:00Z",
+    "updated_at": "2026-02-06T12:00:00Z"
+  }
+]
+```
+
+---
+
+#### Create Project
+
+**Endpoint**: `POST /api/projects/`  
+**Authentication**: Required (Developer role only)
+
+**Notes**
+- Developer-created projects start with `status=pending`.
+- Use `multipart/form-data` for `cover_image` and optional `images`.
+
+**Request Body** (multipart/form-data)
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `developer` | integer | Yes | Developer ID (must match authenticated developer) |
+| `country` | integer | Yes | Country ID |
+| `city` | integer | Yes | City ID |
+| `title_en` | string | Yes | English title |
+| `title_ar` | string | Yes | Arabic title |
+| `description_en` | string | Yes | English markdown description |
+| `description_ar` | string | Yes | Arabic markdown description |
+| `location_text` | string | Yes | Location label |
+| `starting_price` | string | Yes | Price value |
+| `cover_image` | file | Yes | WebP image |
+| `images` | file[] | Optional | Additional gallery images (WebP) |
+| `feature_ids` | integer[] | Optional | Feature IDs |
+| `appear_on_home_page` | boolean | Optional | Home page flag |
+| `links` | object | Optional | Links JSON |
+| `meta` | object | Optional | Meta JSON |
+
+**Success Response** `201 Created`
+
+```json
+{
+  "id": 12,
+  "status": "pending",
+  "rejection_comment": null,
+  "is_active": true,
+  "cover_image": "http://127.0.0.1:8000/media/projects/covers/project.webp",
+  "images": [
+    {"id": 5, "image": "http://127.0.0.1:8000/media/projects/images/img1.webp", "created_at": "2026-02-06T12:00:00Z"}
+  ]
+}
+```
+
+---
+
+#### Update Project
+
+**Endpoint**: `PUT /api/projects/{id}/` or `PATCH /api/projects/{id}/`  
+**Authentication**: Required (Developer role only)
+
+**Notes**
+- Developer edits will reset `status` to `pending` for review.
+
+---
+
+#### Delete Project (Soft Delete)
+
+**Endpoint**: `DELETE /api/projects/{id}/`  
+**Authentication**: Required (Developer role only)
+
+**Notes**
+- Deletes are soft for developers (`is_active=false`).
+
+---
+
 ## Dashboard Endpoints
 
 Admin panel endpoints for staff, managers, content creators, and superusers.
+
+---
+
+### Projects (Dashboard) (`/api/projects/`)
+
+Project moderation and administration for staff, managers, and superusers.
+
+#### List Projects (All)
+
+**Endpoint**: `GET /api/projects/`  
+**Authentication**: Required (Staff / Manager / Superuser)
+
+**Query Parameters**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `search` | string | Search by project title, developer name, country name, city name, or feature names |
+| `developer` | integer | Filter by developer ID |
+| `country` | integer | Filter by country ID |
+| `city` | integer | Filter by city ID |
+| `features` | string | CSV of feature IDs, e.g. `1,2,3` |
+| `status` | string | `pending`, `approved`, or `rejected` |
+| `is_active` | boolean | `true` or `false` |
+
+**Notes**
+- Returns both active and inactive projects.
+
+---
+
+#### Approve or Reject Project
+
+**Endpoint**: `POST /api/projects/{id}/review/`  
+**Authentication**: Required (Staff / Manager / Superuser)
+
+**Request Body**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `approve` | boolean | Yes | `true` to approve, `false` to reject |
+| `rejection_comment` | string | Optional | Optional message on rejection |
+
+**Example Request**
+
+```json
+{
+  "approve": false,
+  "rejection_comment": "Please update the location map and gallery images."
+}
+```
+
+**Success Response** `200 OK`
+
+```json
+{
+  "id": 12,
+  "status": "rejected",
+  "rejection_comment": "Please update the location map and gallery images."
+}
+```
+
+---
+
+#### Restore Project
+
+**Endpoint**: `POST /api/projects/{id}/restore/`  
+**Authentication**: Required (Staff / Manager / Superuser)
+
+**Notes**
+- Restores a soft-deleted project (`is_active=true`).
+
+---
+
+#### Delete Project (Hard Delete)
+
+**Endpoint**: `DELETE /api/projects/{id}/`  
+**Authentication**: Required (Staff / Manager / Superuser)
 
 ---
 

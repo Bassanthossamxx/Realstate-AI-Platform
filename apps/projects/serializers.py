@@ -1,0 +1,199 @@
+from __future__ import annotations
+
+from django.db import transaction
+from rest_framework import serializers
+
+from apps.core.choices import AddedByRoles, ProjectStatus, UserRoles
+from apps.core.serializers import AbsoluteMediaUrlMixin
+from apps.core.models import Feature
+
+from .models import Project, ProjectImage
+
+
+class ProjectImageSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
+    media_fields = ("image",)
+
+    class Meta:
+        model = ProjectImage
+        fields = [
+            "id",
+            "image",
+            "created_at",
+        ]
+        read_only_fields = ["id", "created_at"]
+
+
+class ProjectBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
+    media_fields = ("cover_image",)
+
+    developer_name_en = serializers.CharField(source="developer.name_en", read_only=True)
+    developer_name_ar = serializers.CharField(source="developer.name_ar", read_only=True)
+    country_name_en = serializers.CharField(source="country.name_en", read_only=True)
+    country_name_ar = serializers.CharField(source="country.name_ar", read_only=True)
+    city_name_en = serializers.CharField(source="city.name_en", read_only=True)
+    city_name_ar = serializers.CharField(source="city.name_ar", read_only=True)
+
+    features = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Project
+        fields = [
+            "id",
+            "developer",
+            "developer_name_en",
+            "developer_name_ar",
+            "country",
+            "country_name_en",
+            "country_name_ar",
+            "city",
+            "city_name_en",
+            "city_name_ar",
+            "title_en",
+            "title_ar",
+            "badge_en",
+            "badge_ar",
+            "description_en",
+            "description_ar",
+            "location_text",
+            "starting_price",
+            "cover_image",
+            "map_location",
+            "status",
+            "appear_on_home_page",
+            "is_active",
+            "links",
+            "meta",
+            "features",
+            "rejection_comment",
+            "created_by",
+            "created_by_role",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "status",
+            "is_active",
+            "rejection_comment",
+            "created_by",
+            "created_by_role",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_features(self, obj: Project) -> list[dict]:
+        return [
+            {
+                "id": feature.id,
+                "name_en": feature.name_en,
+                "name_ar": feature.name_ar,
+            }
+            for feature in obj.features.all()
+        ]
+
+
+class ProjectListSerializer(ProjectBaseSerializer):
+    """Public/project list serializer: cover image only (no gallery)."""
+
+    class Meta(ProjectBaseSerializer.Meta):
+        fields = ProjectBaseSerializer.Meta.fields
+
+
+class ProjectDetailSerializer(ProjectBaseSerializer):
+    developer_logo = serializers.SerializerMethodField()
+    developer_website_url = serializers.CharField(source="developer.website_url", read_only=True)
+    developer_description_en = serializers.CharField(source="developer.description_en", read_only=True)
+    developer_description_ar = serializers.CharField(source="developer.description_ar", read_only=True)
+    images = ProjectImageSerializer(many=True, read_only=True)
+
+    class Meta(ProjectBaseSerializer.Meta):
+        fields = ProjectBaseSerializer.Meta.fields + [
+            "developer_logo",
+            "developer_website_url",
+            "developer_description_en",
+            "developer_description_ar",
+            "images",
+        ]
+
+    def get_developer_logo(self, obj: Project) -> str | None:
+        logo = getattr(getattr(obj, "developer", None), "logo", None)
+        if not logo:
+            return None
+        url = logo.url
+        request = self.context.get("request")
+        if request and isinstance(url, str) and url.startswith("/"):
+            return request.build_absolute_uri(url)
+        return url
+
+
+class ProjectReviewSerializer(serializers.Serializer):
+    approve = serializers.BooleanField()
+    rejection_comment = serializers.CharField(allow_blank=True, required=False)
+
+
+class ProjectWriteSerializer(ProjectBaseSerializer):
+    images = ProjectImageSerializer(many=True, required=False, write_only=True)
+    feature_ids = serializers.PrimaryKeyRelatedField(
+        source="features",
+        many=True,
+        queryset=Feature.objects.all(),
+        required=False,
+        write_only=True,
+    )
+
+    class Meta(ProjectBaseSerializer.Meta):
+        fields = ProjectBaseSerializer.Meta.fields + ["images", "feature_ids"]
+
+    def _resolve_created_by_role(self, user) -> str:
+        if user.role == UserRoles.DEVELOPER:
+            return AddedByRoles.DEVELOPER
+        if user.role == UserRoles.STAFF:
+            return AddedByRoles.STAFF
+        return AddedByRoles.MANAGER
+
+    def _resolve_status(self, user) -> str:
+        if user.role in {UserRoles.STAFF, UserRoles.MANAGER, UserRoles.SUPERUSER}:
+            return ProjectStatus.APPROVED
+        return ProjectStatus.PENDING
+
+    @transaction.atomic
+    def create(self, validated_data):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        images = validated_data.pop("images", [])
+
+        if user is not None and user.is_authenticated:
+            validated_data["created_by"] = user
+            validated_data["created_by_role"] = self._resolve_created_by_role(user)
+            validated_data["status"] = self._resolve_status(user)
+
+        project = super().create(validated_data)
+
+        if images:
+            ProjectImage.objects.bulk_create(
+                [ProjectImage(project=project, **image) for image in images]
+            )
+
+        return project
+
+    @transaction.atomic
+    def update(self, instance: Project, validated_data):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        images = validated_data.pop("images", None)
+
+        if user is not None and user.is_authenticated and user.role == UserRoles.DEVELOPER:
+            # Developer edits re-pend the project for review.
+            validated_data["status"] = ProjectStatus.PENDING
+            validated_data["rejection_comment"] = None
+
+        project = super().update(instance, validated_data)
+
+        if images is not None:
+            ProjectImage.objects.filter(project=project).delete()
+            if images:
+                ProjectImage.objects.bulk_create(
+                    [ProjectImage(project=project, **image) for image in images]
+                )
+
+        return project

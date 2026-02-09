@@ -18,9 +18,17 @@ class ProjectAdmin(admin.ModelAdmin):
 		"city",
 		"status",
 		"appear_on_home_page",
+		"is_active",
 		"created_at",
 	)
-	list_filter = ("status", "appear_on_home_page", "country", "city", "developer")
+	list_filter = (
+		"status",
+		"appear_on_home_page",
+		"is_active",
+		"country",
+		"city",
+		"developer",
+	)
 	search_fields = ("title_en", "title_ar", "location_text")
 	raw_id_fields = ("developer", "country", "city", "created_by")
 	filter_horizontal = ("features",)

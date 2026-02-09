@@ -58,9 +58,11 @@ class Project(models.Model):
 		default=ProjectStatus.PENDING,
 	)
 	appear_on_home_page = models.BooleanField(default=False)
+	is_active = models.BooleanField(default=True)
 
 	links = models.JSONField(blank=True, null=True)
 	meta = models.JSONField(blank=True, null=True)
+	rejection_comment = models.TextField(blank=True, null=True)
 
 	features = models.ManyToManyField(Feature, blank=True, related_name="projects")
 

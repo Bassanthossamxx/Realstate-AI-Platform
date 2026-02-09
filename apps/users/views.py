@@ -44,7 +44,7 @@ class RegisterView(generics.CreateAPIView):
 
 
 RegisterView = extend_schema_view(
-    post=extend_schema(tags=['Auth'], summary='Register (public)'),
+    post=extend_schema(tags=['Auth - Website/App'], summary='Register (public)'),
 )(RegisterView)
 
 
@@ -58,12 +58,12 @@ class LoginView(TokenObtainPairView):
 
 
 LoginView = extend_schema_view(
-    post=extend_schema(tags=['Auth'], summary='Login (public)'),
+    post=extend_schema(tags=['Auth - Website/App', 'Auth - Developer Portal'], summary='Login (public)'),
 )(LoginView)
 
 
 TokenRefreshView = extend_schema_view(
-    post=extend_schema(tags=['Auth'], summary='Refresh access token (public)'),
+    post=extend_schema(tags=['Auth - Website/App', 'Auth - Developer Portal'], summary='Refresh access token (public)'),
 )(TokenRefreshView)
 
 
@@ -96,7 +96,7 @@ class LogoutView(APIView):
 
 
 LogoutView = extend_schema_view(
-    post=extend_schema(tags=['Auth'], summary='Logout (blacklist refresh token)'),
+    post=extend_schema(tags=['Auth - Website/App', 'Auth - Developer Portal'], summary='Logout (blacklist refresh token)'),
 )(LogoutView)
 
 
@@ -121,9 +121,9 @@ class MeView(generics.RetrieveUpdateAPIView):
 
 
 MeView = extend_schema_view(
-    get=extend_schema(tags=['Auth'], summary='Get current user (me)'),
-    patch=extend_schema(tags=['Auth'], summary='Update current user (me)'),
-    put=extend_schema(tags=['Auth'], summary='Update current user (me) - full'),
+    get=extend_schema(tags=['Auth - Website/App', 'Auth - Developer Portal'], summary='Get current user (me)'),
+    patch=extend_schema(tags=['Auth - Website/App', 'Auth - Developer Portal'], summary='Update current user (me)'),
+    put=extend_schema(tags=['Auth - Website/App', 'Auth - Developer Portal'], summary='Update current user (me) - full'),
 )(MeView)
 
 
@@ -143,8 +143,8 @@ class CustomerInquiryListCreateView(generics.ListCreateAPIView):
 
 
 CustomerInquiryListCreateView = extend_schema_view(
-    get=extend_schema(tags=['Customer'], summary='List customer inquiries (staff+)'),
-    post=extend_schema(tags=['Customer'], summary='Create inquiry (customer)'),
+    get=extend_schema(tags=['Dashboard - Customer'], summary='List customer inquiries (staff+)'),
+    post=extend_schema(tags=['Website/App - Customer'], summary='Create inquiry (customer)'),
 )(CustomerInquiryListCreateView)
 
 
@@ -158,6 +158,6 @@ class CustomerInquiryContactUpdateView(generics.UpdateAPIView):
 
 
 CustomerInquiryContactUpdateView = extend_schema_view(
-    patch=extend_schema(tags=['Customer'], summary='Mark inquiry contacted (staff+)'),
+    patch=extend_schema(tags=['Dashboard - Customer'], summary='Mark inquiry contacted (staff+)'),
 )(CustomerInquiryContactUpdateView)
 

@@ -13,8 +13,8 @@ from .serializers import DeveloperSerializer
 
 
 @extend_schema_view(
-	get=extend_schema(tags=['Developers'], summary='List developers (public)'),
-	post=extend_schema(tags=['Developers'], summary='Create developer (staff+)'),
+	get=extend_schema(tags=['Website/App - Developers'], summary='List developers (public)'),
+	post=extend_schema(tags=['Dashboard - Developers'], summary='Create developer (staff+)'),
 )
 class DeveloperListCreateView(generics.ListCreateAPIView):
 	"""List (public) + create (staff+) developers.
@@ -35,10 +35,10 @@ class DeveloperListCreateView(generics.ListCreateAPIView):
 
 
 @extend_schema_view(
-	get=extend_schema(tags=['Developers'], summary='Retrieve developer (public)'),
-	put=extend_schema(tags=['Developers'], summary='Update developer (staff+)'),
-	patch=extend_schema(tags=['Developers'], summary='Partially update developer (staff+)'),
-	delete=extend_schema(tags=['Developers'], summary='Delete developer (manager+)'),
+	get=extend_schema(tags=['Website/App - Developers'], summary='Retrieve developer (public)'),
+	put=extend_schema(tags=['Dashboard - Developers'], summary='Update developer (staff+)'),
+	patch=extend_schema(tags=['Dashboard - Developers'], summary='Partially update developer (staff+)'),
+	delete=extend_schema(tags=['Dashboard - Developers'], summary='Delete developer (manager+)'),
 )
 class DeveloperRetrieveUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
 	"""Retrieve (public) + update (staff+) + delete (manager+) developer."""
