@@ -907,10 +907,12 @@ Public projects for website and mobile app users.
 | `country` | integer | Filter by country ID |
 | `city` | integer | Filter by city ID |
 | `features` | string | CSV of feature IDs, e.g. `1,2,3` |
+| `sort` | string | `price_asc`, `price_desc`, `newest`, `oldest`, `popular` (popular = most favorited) |
 
 **Notes**
 - Only `approved` and `is_active=true` projects are returned, even when filters are provided.
 - List responses include `cover_image` only (no gallery images).
+- `popular` sorting is based on total favorites count.
 
 **Success Response** `200 OK`
 

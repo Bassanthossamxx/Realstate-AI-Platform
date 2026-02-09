@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from django.db.models import Q
+from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, status
@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 
 from apps.core.choices import ProjectStatus, UserRoles
-from apps.core.filters import parse_bool_param, parse_csv_ints
+from apps.core.filters import apply_project_filters
 from apps.core.permissions import IsDeveloper, IsStaffOrHigher
 
 from .models import Project
@@ -40,62 +40,21 @@ def _scope_projects(qs, request):
 	return qs.filter(status=ProjectStatus.APPROVED, is_active=True)
 
 
-def _apply_project_filters(qs, params):
-	"""Apply query param filters for list endpoints."""
-	developer_id = params.get("developer")
-	if developer_id:
-		qs = qs.filter(developer_id=developer_id)
-
-	country_id = params.get("country")
-	if country_id:
-		qs = qs.filter(country_id=country_id)
-
-	city_id = params.get("city")
-	if city_id:
-		qs = qs.filter(city_id=city_id)
-
-	status = params.get("status")
-	if status in {choice[0] for choice in ProjectStatus.choices}:
-		qs = qs.filter(status=status)
-
-	is_active = parse_bool_param(params.get("is_active"))
-	if is_active is not None:
-		qs = qs.filter(is_active=is_active)
-
-	feature_ids = parse_csv_ints(params.get("features"))
-	if feature_ids:
-		qs = qs.filter(features__id__in=feature_ids)
-
-	# Name-based filters for explicit field filtering (in addition to search).
-	developer_name = params.get("developer_name")
-	if developer_name:
-		qs = qs.filter(
-			Q(developer__name_en__icontains=developer_name)
-			| Q(developer__name_ar__icontains=developer_name)
-		)
-
-	country_name = params.get("country_name")
-	if country_name:
-		qs = qs.filter(
-			Q(country__name_en__icontains=country_name)
-			| Q(country__name_ar__icontains=country_name)
-		)
-
-	city_name = params.get("city_name")
-	if city_name:
-		qs = qs.filter(
-			Q(city__name_en__icontains=city_name)
-			| Q(city__name_ar__icontains=city_name)
-		)
-
-	feature_name = params.get("feature_name")
-	if feature_name:
-		qs = qs.filter(
-			Q(features__name_en__icontains=feature_name)
-			| Q(features__name_ar__icontains=feature_name)
-		)
-
-	return qs.distinct()
+def _apply_project_sort(qs, params):
+	sort = (params.get("sort") or "").strip().lower()
+	if sort == "price_asc":
+		return qs.order_by("starting_price", "id")
+	if sort == "price_desc":
+		return qs.order_by("-starting_price", "-id")
+	if sort == "newest":
+		return qs.order_by("-created_at")
+	if sort == "oldest":
+		return qs.order_by("created_at", "id")
+	if sort == "popular":
+		return qs.annotate(
+			favorite_count=Count("favorites", distinct=True)
+		).order_by("-favorite_count", "-created_at")
+	return qs.order_by("-created_at")
 
 
 @extend_schema_view(
@@ -108,7 +67,7 @@ def _apply_project_filters(qs, params):
 		summary="List projects (public/dashboard)",
 		description=(
 			"Public users see approved + active projects only. Developers see their own projects. "
-			"Staff/manager/superuser see all projects. Supports search + filters."
+			"Staff/manager/superuser see all projects. Supports search, filters, and sort."
 		),
 		parameters=[
 			OpenApiParameter(name="search", type=str, location=OpenApiParameter.QUERY),
@@ -122,6 +81,7 @@ def _apply_project_filters(qs, params):
 			OpenApiParameter(name="country_name", type=str, location=OpenApiParameter.QUERY),
 			OpenApiParameter(name="city_name", type=str, location=OpenApiParameter.QUERY),
 			OpenApiParameter(name="feature_name", type=str, location=OpenApiParameter.QUERY),
+			OpenApiParameter(name="sort", type=str, location=OpenApiParameter.QUERY),
 		],
 	),
 	post=extend_schema(
@@ -154,10 +114,10 @@ class ProjectListCreateView(generics.ListCreateAPIView):
 		qs = (
 			Project.objects.select_related("developer", "country", "city", "created_by")
 			.prefetch_related("features")
-			.order_by("-created_at")
 		)
 		qs = _scope_projects(qs, self.request)
-		return _apply_project_filters(qs, self.request.query_params)
+		qs = apply_project_filters(qs, self.request.query_params)
+		return _apply_project_sort(qs, self.request.query_params)
 
 	def get_serializer_class(self):
 		if self.request.method in ["GET", "HEAD", "OPTIONS"]:

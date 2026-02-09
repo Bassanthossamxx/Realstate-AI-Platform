@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 
 from apps.core.choices import UnitStatus, UserRoles
-from apps.core.filters import parse_bool_param, parse_csv_ints
+from apps.core.filters import apply_unit_filters
 from apps.core.permissions import IsDeveloper, IsManagerOrSuperadmin, IsStaffOrHigher
 
 from .models import Unit, UnitType
@@ -75,58 +75,6 @@ def _scope_units(qs, request):
 		return qs
 
 	return qs.filter(status=UnitStatus.APPROVED, is_active=True)
-
-
-def _apply_unit_filters(qs, params):
-	project_id = params.get("project")
-	if project_id:
-		qs = qs.filter(project_id=project_id)
-
-	developer_id = params.get("developer")
-	if developer_id:
-		qs = qs.filter(developer_id=developer_id)
-
-	unit_type_id = params.get("unit_type")
-	if unit_type_id:
-		qs = qs.filter(unit_type_id=unit_type_id)
-
-	status = params.get("status")
-	if status in {choice[0] for choice in UnitStatus.choices}:
-		qs = qs.filter(status=status)
-
-	is_active = parse_bool_param(params.get("is_active"))
-	if is_active is not None:
-		qs = qs.filter(is_active=is_active)
-
-	feature_ids = parse_csv_ints(params.get("features"))
-	if feature_ids:
-		qs = qs.filter(features__id__in=feature_ids)
-
-	has_offer = parse_bool_param(params.get("has_offer"))
-	if has_offer is not None:
-		qs = qs.filter(has_offer=has_offer)
-
-	is_resale = parse_bool_param(params.get("is_resale"))
-	if is_resale is not None:
-		qs = qs.filter(is_resale=is_resale)
-
-	min_price = params.get("min_price")
-	if min_price:
-		qs = qs.filter(original_price__gte=min_price)
-
-	max_price = params.get("max_price")
-	if max_price:
-		qs = qs.filter(original_price__lte=max_price)
-
-	min_area = params.get("min_area")
-	if min_area:
-		qs = qs.filter(area_sqm__gte=min_area)
-
-	max_area = params.get("max_area")
-	if max_area:
-		qs = qs.filter(area_sqm__lte=max_area)
-
-	return qs.distinct()
 
 
 def _apply_unit_sort(qs, params):
@@ -195,7 +143,7 @@ class UnitListCreateView(generics.ListCreateAPIView):
 			.prefetch_related("features")
 		)
 		qs = _scope_units(qs, self.request)
-		qs = _apply_unit_filters(qs, self.request.query_params)
+		qs = apply_unit_filters(qs, self.request.query_params)
 		return _apply_unit_sort(qs, self.request.query_params)
 
 	def get_serializer_class(self):

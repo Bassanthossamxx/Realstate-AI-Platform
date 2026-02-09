@@ -7,6 +7,7 @@ from rest_framework.permissions import AllowAny
 from drf_spectacular.utils import extend_schema, extend_schema_view
 
 from .models import Country, City, Slider, Ad, Feature, Article
+from .filters import parse_bool_param
 from .serializers import (
     CountrySerializer,
     CitySerializer,
@@ -22,19 +23,6 @@ from .permissions import (
     IsContentCreator,
     IsManagerOrSuperadmin
 )
-
-
-def _parse_bool_query(value: str | None) -> bool | None:
-    if value is None:
-        return None
-
-    value = value.strip().lower()
-    if value in {"true", "1", "yes", "y", "t"}:
-        return True
-    if value in {"false", "0", "no", "n", "f"}:
-        return False
-    return None
-
 
 
 class CountryViewSet(viewsets.ModelViewSet):
@@ -59,7 +47,7 @@ class CountryViewSet(viewsets.ModelViewSet):
                 return qs.filter(appear_on_home_page=True)
             if raw.strip().lower() == "all":
                 return qs
-            parsed = _parse_bool_query(raw)
+            parsed = parse_bool_param(raw)
             if parsed is None:
                 return qs.filter(appear_on_home_page=True)
             return qs.filter(appear_on_home_page=parsed)
@@ -108,7 +96,7 @@ class CityViewSet(viewsets.ModelViewSet):
                 return qs.filter(appear_on_home_page=True)
             if raw.strip().lower() == "all":
                 return qs
-            parsed = _parse_bool_query(raw)
+            parsed = parse_bool_param(raw)
             if parsed is None:
                 return qs.filter(appear_on_home_page=True)
             return qs.filter(appear_on_home_page=parsed)
@@ -155,7 +143,7 @@ class SliderViewSet(viewsets.ModelViewSet):
                 return qs.filter(appear_on_home_page=True)
             if raw.strip().lower() == "all":
                 return qs
-            parsed = _parse_bool_query(raw)
+            parsed = parse_bool_param(raw)
             if parsed is None:
                 return qs.filter(appear_on_home_page=True)
             return qs.filter(appear_on_home_page=parsed)
