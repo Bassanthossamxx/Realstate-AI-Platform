@@ -1,6 +1,8 @@
 from django.conf import settings
 from django.db import models
 
+from apps.core.choices import EventType, EntityType, UserRoles
+
 
 class SearchHistory(models.Model):
     user = models.ForeignKey(
@@ -22,3 +24,33 @@ class SearchHistory(models.Model):
 
     def __str__(self) -> str:
         return f"Search '{self.query}'"
+
+
+class EventLog(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="event_logs",
+        blank=True,
+        null=True,
+    )
+    role = models.CharField(max_length=20, choices=UserRoles.choices)
+    ip_address = models.CharField(max_length=45, blank=True)
+    user_agent = models.CharField(max_length=255, blank=True)
+    event_type = models.CharField(max_length=30, choices=EventType.choices)
+    entity_type = models.CharField(max_length=30, choices=EntityType.choices)
+    entity_id = models.PositiveBigIntegerField(blank=True, null=True)
+    metadata = models.JSONField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["event_type", "created_at"]),
+            models.Index(fields=["entity_type", "entity_id"]),
+            models.Index(fields=["user", "created_at"]),
+            models.Index(fields=["ip_address", "created_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.event_type} ({self.entity_type}:{self.entity_id})"

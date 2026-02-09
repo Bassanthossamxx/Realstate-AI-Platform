@@ -2384,6 +2384,47 @@ Unit moderation and administration for staff, managers, and superusers.
 
 ---
 
+### Customer Events (Dashboard)
+
+View customer and guest behavior events (tracked by token or IP).
+
+**Endpoint**: `GET /api/dashboard/customers/events/`  
+**Authentication**: Required (Staff, Manager, or Superuser)
+
+**Query Parameters**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `event_type` | string | Filter by event type |
+| `entity_type` | string | `project`, `unit`, `search`, `none` |
+| `entity_id` | integer | Filter by target ID |
+| `user_id` | integer | Filter by customer user ID |
+| `ip` | string | Filter by guest IP |
+| `from` | string | ISO datetime start |
+| `to` | string | ISO datetime end |
+| `limit` | integer | Max items (default: 50) |
+
+**Success Response** `200 OK`
+
+```json
+[
+  {
+    "id": 1,
+    "user_id": 5,
+    "role": "customer",
+    "ip_address": "197.45.10.12",
+    "user_agent": "Mozilla/5.0",
+    "event_type": "unit_view",
+    "entity_type": "unit",
+    "entity_id": 21,
+    "metadata": null,
+    "created_at": "2026-02-09T15:00:00Z"
+  }
+]
+```
+
+---
+
 ## User Roles & Permissions Matrix
 
 ### Complete Permission Table
@@ -2431,6 +2472,7 @@ Unit moderation and administration for staff, managers, and superusers.
 | Compare (POST) | - | ✅ | - | - | - | - | - |
 | Inquiries (GET) | - | - | - | - | ✅ | ✅ | ✅ |
 | Inquiry Contact (PATCH) | - | - | - | - | ✅ | ✅ | ✅ |
+| Customer Events (GET) | - | - | - | - | ✅ | ✅ | ✅ |
 | **User Management** |
 | Users (GET) | - | - | - | - | - | ✅ | ✅ |
 | Users (POST/PATCH/DELETE) | - | - | - | - | - | ✅ | ✅ |

@@ -1,17 +1,25 @@
 from django.db.models import Q
+from django.utils import timezone
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 
-from apps.core.choices import ProjectStatus, UnitStatus, UserRoles
+from apps.core.choices import EntityType, EventType, ProjectStatus, UnitStatus, UserRoles
+from apps.core.permissions import IsStaffOrHigher
 from apps.projects.models import Project
 from apps.projects.serializers import ProjectListSerializer
 from apps.units.models import Unit
 from apps.units.serializers import UnitListSerializer
-from .models import SearchHistory
-from .serializers import SearchQuerySerializer, SearchResponseSerializer, SearchHistorySerializer
+from .models import EventLog, SearchHistory
+from .serializers import (
+    SearchQuerySerializer,
+    SearchResponseSerializer,
+    SearchHistorySerializer,
+    EventLogSerializer,
+)
+from .utils import log_event
 
 
 class GlobalSearchView(APIView):
@@ -95,6 +103,15 @@ class GlobalSearchView(APIView):
             results_projects=len(projects),
         )
 
+        log_event(
+            user=user,
+            ip_address=request.META.get("REMOTE_ADDR", ""),
+            user_agent=request.META.get("HTTP_USER_AGENT", ""),
+            event_type=EventType.SEARCH,
+            entity_type=EntityType.SEARCH,
+            metadata={"query": query},
+        )
+
         return Response(
             {
                 "units": UnitListSerializer(units, many=True, context={"request": request}).data,
@@ -136,4 +153,70 @@ class GlobalSearchHistoryView(APIView):
 
         rows = list(qs.order_by("-created_at")[:limit])
         serializer = SearchHistorySerializer(rows, many=True)
+        return Response(serializer.data)
+
+
+class DashboardCustomerEventsView(APIView):
+    permission_classes = [IsStaffOrHigher]
+
+    @extend_schema(
+        tags=["Dashboard - Customer"],
+        summary="List customer/guest events (staff+)",
+        parameters=[
+            OpenApiParameter(name="event_type", type=str, location=OpenApiParameter.QUERY),
+            OpenApiParameter(name="entity_type", type=str, location=OpenApiParameter.QUERY),
+            OpenApiParameter(name="entity_id", type=int, location=OpenApiParameter.QUERY),
+            OpenApiParameter(name="user_id", type=int, location=OpenApiParameter.QUERY),
+            OpenApiParameter(name="ip", type=str, location=OpenApiParameter.QUERY),
+            OpenApiParameter(name="from", type=str, location=OpenApiParameter.QUERY),
+            OpenApiParameter(name="to", type=str, location=OpenApiParameter.QUERY),
+            OpenApiParameter(name="limit", type=int, location=OpenApiParameter.QUERY),
+        ],
+        responses=EventLogSerializer(many=True),
+    )
+    def get(self, request):
+        qs = EventLog.objects.all()
+
+        event_type = request.query_params.get("event_type")
+        if event_type:
+            qs = qs.filter(event_type=event_type)
+
+        entity_type = request.query_params.get("entity_type")
+        if entity_type:
+            qs = qs.filter(entity_type=entity_type)
+
+        entity_id = request.query_params.get("entity_id")
+        if entity_id:
+            qs = qs.filter(entity_id=entity_id)
+
+        user_id = request.query_params.get("user_id")
+        if user_id:
+            qs = qs.filter(user_id=user_id)
+
+        ip_address = request.query_params.get("ip")
+        if ip_address:
+            qs = qs.filter(ip_address=ip_address)
+
+        from_date = request.query_params.get("from")
+        if from_date:
+            try:
+                qs = qs.filter(created_at__gte=timezone.datetime.fromisoformat(from_date))
+            except ValueError:
+                pass
+
+        to_date = request.query_params.get("to")
+        if to_date:
+            try:
+                qs = qs.filter(created_at__lte=timezone.datetime.fromisoformat(to_date))
+            except ValueError:
+                pass
+
+        limit_raw = request.query_params.get("limit")
+        try:
+            limit = min(200, max(1, int(limit_raw))) if limit_raw else 50
+        except ValueError:
+            limit = 50
+
+        rows = list(qs.order_by("-created_at")[:limit])
+        serializer = EventLogSerializer(rows, many=True)
         return Response(serializer.data)

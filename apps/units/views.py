@@ -11,9 +11,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 
-from apps.core.choices import UnitStatus, UserRoles
+from apps.core.choices import EntityType, EventType, UnitStatus, UserRoles
 from apps.core.filters import apply_unit_filters
 from apps.core.permissions import IsDeveloper, IsManagerOrSuperadmin, IsStaffOrHigher
+from apps.systems.utils import log_event
 
 from .models import Unit, UnitType
 from .serializers import (
@@ -226,6 +227,14 @@ class UnitRetrieveUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
 		Unit.objects.filter(id=instance.id).update(view_count=F("view_count") + 1)
 		instance.refresh_from_db(fields=["view_count"])
 		serializer = UnitDetailSerializer(instance, context={"request": request})
+		log_event(
+			user=getattr(request, "user", None),
+			ip_address=request.META.get("REMOTE_ADDR", ""),
+			user_agent=request.META.get("HTTP_USER_AGENT", ""),
+			event_type=EventType.UNIT_VIEW,
+			entity_type=EntityType.UNIT,
+			entity_id=instance.id,
+		)
 		return Response(serializer.data)
 
 	def perform_destroy(self, instance: Unit) -> None:

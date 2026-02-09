@@ -56,3 +56,21 @@ class AddedByRoles(models.TextChoices):
     MANAGER = "manager", "Manager"
     STAFF = "staff", "Staff"
     DEVELOPER = "developer", "Developer"
+
+
+class EventType(models.TextChoices):
+    PROJECT_VIEW = "project_view", "Project View"
+    UNIT_VIEW = "unit_view", "Unit View"
+    SEARCH = "search", "Search"
+    FAVORITE_ADD = "favorite_add", "Favorite Add"
+    FAVORITE_REMOVE = "favorite_remove", "Favorite Remove"
+    INQUIRY = "inquiry", "Inquiry"
+    COMPARE = "compare", "Compare"
+    CLICK = "click", "Click"
+
+
+class EntityType(models.TextChoices):
+    PROJECT = "project", "Project"
+    UNIT = "unit", "Unit"
+    SEARCH = "search", "Search"
+    NONE = "none", "None"

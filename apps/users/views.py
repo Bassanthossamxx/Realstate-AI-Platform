@@ -7,7 +7,8 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from django.shortcuts import get_object_or_404
 from apps.core.permissions import IsCustomer, IsStaffOrHigher
-from apps.core.choices import ProjectStatus, UnitStatus
+from apps.core.choices import EntityType, EventType, ProjectStatus, UnitStatus
+from apps.systems.utils import log_event
 from apps.projects.models import Project
 from apps.units.models import Unit
 from .serializers import (
@@ -151,7 +152,16 @@ class CustomerInquiryListCreateView(generics.ListCreateAPIView):
         return []
 
     def perform_create(self, serializer):
-        serializer.save(customer=self.request.user)
+        inquiry = serializer.save(customer=self.request.user)
+        log_event(
+            user=getattr(self.request, "user", None),
+            ip_address=self.request.META.get("REMOTE_ADDR", ""),
+            user_agent=self.request.META.get("HTTP_USER_AGENT", ""),
+            event_type=EventType.INQUIRY,
+            entity_type=EntityType.PROJECT if inquiry.project_id else EntityType.UNIT,
+            entity_id=inquiry.project_id or inquiry.unit_id,
+            metadata={"inquiry_id": inquiry.id},
+        )
 
 
 CustomerInquiryListCreateView = extend_schema_view(
@@ -205,6 +215,16 @@ class FavoriteListCreateView(generics.ListCreateAPIView):
             favorite,
             context={"request": request},
         )
+        entity_type = EntityType.PROJECT if favorite.project_id else EntityType.UNIT
+        entity_id = favorite.project_id or favorite.unit_id
+        log_event(
+            user=getattr(request, "user", None),
+            ip_address=request.META.get("REMOTE_ADDR", ""),
+            user_agent=request.META.get("HTTP_USER_AGENT", ""),
+            event_type=EventType.FAVORITE_ADD,
+            entity_type=entity_type,
+            entity_id=entity_id,
+        )
         return Response(response_serializer.data, status=status.HTTP_201_CREATED)
 
 
@@ -228,6 +248,21 @@ class FavoriteDestroyView(generics.DestroyAPIView):
 
     def get_permissions(self):
         return [IsCustomer()]
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        entity_type = EntityType.PROJECT if instance.project_id else EntityType.UNIT
+        entity_id = instance.project_id or instance.unit_id
+        response = super().destroy(request, *args, **kwargs)
+        log_event(
+            user=getattr(request, "user", None),
+            ip_address=request.META.get("REMOTE_ADDR", ""),
+            user_agent=request.META.get("HTTP_USER_AGENT", ""),
+            event_type=EventType.FAVORITE_REMOVE,
+            entity_type=entity_type,
+            entity_id=entity_id,
+        )
+        return response
 
 
 FavoriteDestroyView = extend_schema_view(
@@ -261,6 +296,15 @@ class CompareProjectsView(APIView):
             id=right_id,
             status=ProjectStatus.APPROVED,
             is_active=True,
+        )
+
+        log_event(
+            user=getattr(request, "user", None),
+            ip_address=request.META.get("REMOTE_ADDR", ""),
+            user_agent=request.META.get("HTTP_USER_AGENT", ""),
+            event_type=EventType.COMPARE,
+            entity_type=EntityType.PROJECT,
+            metadata={"left_id": left_id, "right_id": right_id},
         )
 
         return Response(
@@ -308,6 +352,15 @@ class CompareUnitsView(APIView):
             id=right_id,
             status=UnitStatus.APPROVED,
             is_active=True,
+        )
+
+        log_event(
+            user=getattr(request, "user", None),
+            ip_address=request.META.get("REMOTE_ADDR", ""),
+            user_agent=request.META.get("HTTP_USER_AGENT", ""),
+            event_type=EventType.COMPARE,
+            entity_type=EntityType.UNIT,
+            metadata={"left_id": left_id, "right_id": right_id},
         )
 
         return Response(

@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from apps.projects.serializers import ProjectListSerializer
 from apps.units.serializers import UnitListSerializer
+from .models import EventLog
 
 
 class SearchQuerySerializer(serializers.Serializer):
@@ -27,3 +28,22 @@ class SearchHistorySerializer(serializers.Serializer):
     results_units = serializers.IntegerField()
     results_projects = serializers.IntegerField()
     created_at = serializers.DateTimeField()
+
+
+class EventLogSerializer(serializers.ModelSerializer):
+    user_id = serializers.IntegerField(source="user.id", read_only=True)
+
+    class Meta:
+        model = EventLog
+        fields = [
+            "id",
+            "user_id",
+            "role",
+            "ip_address",
+            "user_agent",
+            "event_type",
+            "entity_type",
+            "entity_id",
+            "metadata",
+            "created_at",
+        ]

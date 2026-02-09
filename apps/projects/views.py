@@ -10,9 +10,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 
-from apps.core.choices import ProjectStatus, UserRoles
+from apps.core.choices import EntityType, EventType, ProjectStatus, UserRoles
 from apps.core.filters import apply_project_filters
 from apps.core.permissions import IsDeveloper, IsStaffOrHigher
+from apps.systems.utils import log_event
 
 from .models import Project
 from .serializers import (
@@ -203,6 +204,19 @@ class ProjectRetrieveUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
 			serializer.instance, context={"request": request}
 		)
 		return Response(response_serializer.data)
+
+	def retrieve(self, request, *args, **kwargs):
+		response = super().retrieve(request, *args, **kwargs)
+		instance = self.get_object()
+		log_event(
+			user=getattr(request, "user", None),
+			ip_address=request.META.get("REMOTE_ADDR", ""),
+			user_agent=request.META.get("HTTP_USER_AGENT", ""),
+			event_type=EventType.PROJECT_VIEW,
+			entity_type=EntityType.PROJECT,
+			entity_id=instance.id,
+		)
+		return response
 
 	def perform_destroy(self, instance: Project) -> None:
 		user = getattr(self.request, "user", None)

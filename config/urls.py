@@ -24,6 +24,7 @@ urlpatterns = [
     path("api/customer/", include("apps.users.customer_urls")),
     # Dashboard (manager/superuser)
     path("api/dashboard/", include("apps.users.dashboard_urls")),
+    path("api/dashboard/", include("apps.systems.dashboard_urls")),
     # Core API
     path("api/", include("apps.core.urls")),
     # Systems API
