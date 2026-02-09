@@ -67,7 +67,8 @@ def _apply_project_sort(qs, params):
 		summary="List projects (public/dashboard)",
 		description=(
 			"Public users see approved + active projects only. Developers see their own projects. "
-			"Staff/manager/superuser see all projects. Supports search, filters, and sort."
+			"Staff/manager/superuser see all projects. Supports search, filters, and sort. "
+			"Each project includes top_unit_types (top 5 by unit count)."
 		),
 		parameters=[
 			OpenApiParameter(name="search", type=str, location=OpenApiParameter.QUERY),
@@ -150,7 +151,10 @@ class ProjectListCreateView(generics.ListCreateAPIView):
 			"Dashboard - Projects",
 		],
 		summary="Retrieve project (public/dashboard)",
-		description="Detail returns gallery images and developer details.",
+		description=(
+			"Detail returns gallery images, developer details, and top_unit_types "
+			"(top 5 by unit count)."
+		),
 	),
 	put=extend_schema(
 		tags=["Developer Portal - Projects", "Dashboard - Projects"],

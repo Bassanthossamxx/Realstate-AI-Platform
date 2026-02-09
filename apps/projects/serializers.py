@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from django.db import transaction
+from django.db.models import Count
 from django.utils import timezone
 from rest_framework import serializers
 
-from apps.core.choices import AddedByRoles, ProjectStatus, UserRoles
+from apps.core.choices import AddedByRoles, ProjectStatus, UnitStatus, UserRoles
 from apps.core.serializers import AbsoluteMediaUrlMixin
 from apps.core.models import Feature
+from apps.units.models import Unit
 
 from .models import Project, ProjectImage
 
@@ -35,6 +37,7 @@ class ProjectBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
     city_name_ar = serializers.CharField(source="city.name_ar", read_only=True)
 
     features = serializers.SerializerMethodField()
+    top_unit_types = serializers.SerializerMethodField()
 
     class Meta:
         model = Project
@@ -65,6 +68,7 @@ class ProjectBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
             "links",
             "meta",
             "features",
+            "top_unit_types",
             "rejection_comment",
             "created_by",
             "created_by_role",
@@ -109,6 +113,36 @@ class ProjectBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
                 "name_ar": feature.name_ar,
             }
             for feature in obj.features.all()
+        ]
+
+    def get_top_unit_types(self, obj: Project) -> list[dict]:
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+
+        qs = Unit.objects.filter(project=obj)
+        if user is None or not user.is_authenticated:
+            qs = qs.filter(status=UnitStatus.APPROVED, is_active=True)
+        elif user.role == UserRoles.DEVELOPER:
+            if user.developer_id:
+                qs = qs.filter(developer_id=user.developer_id)
+            else:
+                return []
+        elif user.role not in {UserRoles.STAFF, UserRoles.MANAGER, UserRoles.SUPERUSER}:
+            qs = qs.filter(status=UnitStatus.APPROVED, is_active=True)
+
+        rows = (
+            qs.values("unit_type_id", "unit_type__name_en", "unit_type__name_ar")
+            .annotate(total_units=Count("id"))
+            .order_by("-total_units", "unit_type__name_en")[:5]
+        )
+        return [
+            {
+                "id": row["unit_type_id"],
+                "name_en": row["unit_type__name_en"],
+                "name_ar": row["unit_type__name_ar"],
+                "total_units": row["total_units"],
+            }
+            for row in rows
         ]
 
 

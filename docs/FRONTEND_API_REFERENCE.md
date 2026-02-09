@@ -947,6 +947,10 @@ Public projects for website and mobile app users.
     "features": [
       {"id": 1, "name_en": "Pool", "name_ar": "حمام سباحة"}
     ],
+    "top_unit_types": [
+      {"id": 1, "name_en": "Apartment", "name_ar": "شقة", "total_units": 12},
+      {"id": 2, "name_en": "Villa", "name_ar": "فيلا", "total_units": 5}
+    ],
     "rejection_comment": null,
     "created_by": 5,
     "created_by_role": "staff",
@@ -1002,6 +1006,10 @@ Public projects for website and mobile app users.
   "meta": null,
   "features": [
     {"id": 1, "name_en": "Pool", "name_ar": "حمام سباحة"}
+  ],
+  "top_unit_types": [
+    {"id": 1, "name_en": "Apartment", "name_ar": "شقة", "total_units": 12},
+    {"id": 2, "name_en": "Villa", "name_ar": "فيلا", "total_units": 5}
   ],
   "rejection_comment": null,
   "created_by": 5,
