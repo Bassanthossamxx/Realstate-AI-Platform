@@ -207,7 +207,7 @@ also use our vaslidation core.validations.py and choices.py and storage.py and m
 - Provide endpoints:
   - Add favorite & List favorites & Remove favorite
 
-## 6) Compare System
+## 6) Compare System "Done"
 - Enable comparison for units (unit vs unit).
 - Enable comparison for projects (project vs project).
 - Restrict comparisons to same type only.

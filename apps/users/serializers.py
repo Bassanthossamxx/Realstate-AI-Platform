@@ -12,6 +12,7 @@ from apps.projects.serializers import ProjectListSerializer
 from apps.units.models import UnitType, Unit
 from apps.units.serializers import UnitListSerializer
 from apps.core.choices import ProjectStatus, UnitStatus, UserRoles
+from apps.core.serializers import AbsoluteMediaUrlMixin
 from apps.developers.models import Developer
 
 
@@ -288,6 +289,140 @@ class FavoriteCreateSerializer(serializers.ModelSerializer):
             unit=unit,
         )
         return favorite
+
+
+class CompareProjectsRequestSerializer(serializers.Serializer):
+    left_id = serializers.IntegerField()
+    right_id = serializers.IntegerField()
+
+    def validate(self, attrs):
+        if attrs.get("left_id") == attrs.get("right_id"):
+            raise serializers.ValidationError("IDs must be different.")
+        return attrs
+
+
+class CompareUnitsRequestSerializer(serializers.Serializer):
+    left_id = serializers.IntegerField()
+    right_id = serializers.IntegerField()
+
+    def validate(self, attrs):
+        if attrs.get("left_id") == attrs.get("right_id"):
+            raise serializers.ValidationError("IDs must be different.")
+        return attrs
+
+
+class CompareProjectSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
+    media_fields = ("cover_image",)
+
+    developer_name_en = serializers.CharField(source="developer.name_en", read_only=True)
+    developer_name_ar = serializers.CharField(source="developer.name_ar", read_only=True)
+    country_name_en = serializers.CharField(source="country.name_en", read_only=True)
+    country_name_ar = serializers.CharField(source="country.name_ar", read_only=True)
+    city_name_en = serializers.CharField(source="city.name_en", read_only=True)
+    city_name_ar = serializers.CharField(source="city.name_ar", read_only=True)
+    features = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Project
+        fields = [
+            "id",
+            "developer",
+            "developer_name_en",
+            "developer_name_ar",
+            "country",
+            "country_name_en",
+            "country_name_ar",
+            "city",
+            "city_name_en",
+            "city_name_ar",
+            "title_en",
+            "title_ar",
+            "badge_en",
+            "badge_ar",
+            "location_text",
+            "starting_price",
+            "cover_image",
+            "map_location",
+            "features",
+        ]
+
+    def get_features(self, obj: Project) -> list[dict]:
+        return [
+            {
+                "id": feature.id,
+                "name_en": feature.name_en,
+                "name_ar": feature.name_ar,
+            }
+            for feature in obj.features.all()
+        ]
+
+
+class CompareUnitSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
+    media_fields = ("cover_image",)
+
+    project_name_en = serializers.CharField(source="project.title_en", read_only=True)
+    project_name_ar = serializers.CharField(source="project.title_ar", read_only=True)
+    developer_name_en = serializers.CharField(source="developer.name_en", read_only=True)
+    developer_name_ar = serializers.CharField(source="developer.name_ar", read_only=True)
+    unit_type_name_en = serializers.CharField(source="unit_type.name_en", read_only=True)
+    unit_type_name_ar = serializers.CharField(source="unit_type.name_ar", read_only=True)
+    features = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Unit
+        fields = [
+            "id",
+            "project",
+            "project_name_en",
+            "project_name_ar",
+            "developer",
+            "developer_name_en",
+            "developer_name_ar",
+            "unit_type",
+            "unit_type_name_en",
+            "unit_type_name_ar",
+            "is_resale",
+            "purchase_type",
+            "title_en",
+            "title_ar",
+            "area_sqm",
+            "bedrooms",
+            "bathrooms",
+            "parking_slots",
+            "original_price",
+            "has_offer",
+            "offer_percentage",
+            "offer_price",
+            "down_payment",
+            "installment",
+            "maintenance",
+            "finishing_status",
+            "delivery_year",
+            "delivery_type",
+            "cover_image",
+            "video_url",
+            "features",
+        ]
+
+    def get_features(self, obj: Unit) -> list[dict]:
+        return [
+            {
+                "id": feature.id,
+                "name_en": feature.name_en,
+                "name_ar": feature.name_ar,
+            }
+            for feature in obj.features.all()
+        ]
+
+
+class CompareProjectsResponseSerializer(serializers.Serializer):
+    left = CompareProjectSerializer()
+    right = CompareProjectSerializer()
+
+
+class CompareUnitsResponseSerializer(serializers.Serializer):
+    left = CompareUnitSerializer()
+    right = CompareUnitSerializer()
 
 
 class AdminUserSerializer(serializers.ModelSerializer):

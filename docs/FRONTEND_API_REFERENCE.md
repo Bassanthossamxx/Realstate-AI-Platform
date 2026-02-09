@@ -1169,6 +1169,99 @@ Allow customers to like (favorite) projects and units.
 
 ---
 
+### Compare System (`/api/customer/compare/`)
+
+Compare two projects or two units side-by-side.
+
+**Notes**
+- Only approved + active items can be compared.
+- You must provide two different IDs of the same type.
+
+#### Compare Projects
+
+**Endpoint**: `POST /api/customer/compare/projects/`  
+**Authentication**: Required (Customer role only)
+
+**Request Body**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `left_id` | integer | Yes | Project ID for left comparison |
+| `right_id` | integer | Yes | Project ID for right comparison |
+
+**Example Request**
+
+```json
+{
+  "left_id": 10,
+  "right_id": 12
+}
+```
+
+**Success Response** `200 OK`
+
+```json
+{
+  "left": {
+    "id": 10,
+    /* Lines omitted: comparison fields (area/price/location/features/etc.) */
+    "cover_image": "http://127.0.0.1:8000/media/projects/covers/project.webp"
+  },
+  "right": {
+    "id": 12,
+    /* Lines omitted: comparison fields (area/price/location/features/etc.) */
+    "cover_image": "http://127.0.0.1:8000/media/projects/covers/project2.webp"
+  }
+}
+```
+
+#### Compare Units
+
+**Endpoint**: `POST /api/customer/compare/units/`  
+**Authentication**: Required (Customer role only)
+
+**Request Body**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `left_id` | integer | Yes | Unit ID for left comparison |
+| `right_id` | integer | Yes | Unit ID for right comparison |
+
+**Example Request**
+
+```json
+{
+  "left_id": 21,
+  "right_id": 25
+}
+```
+
+**Success Response** `200 OK`
+
+```json
+{
+  "left": {
+    "id": 21,
+    /* Lines omitted: comparison fields (area/price/delivery/features/etc.) */
+    "cover_image": "http://127.0.0.1:8000/media/units/covers/unit.webp"
+  },
+  "right": {
+    "id": 25,
+    /* Lines omitted: comparison fields (area/price/delivery/features/etc.) */
+    "cover_image": "http://127.0.0.1:8000/media/units/covers/unit2.webp"
+  }
+}
+```
+
+**Error Responses**
+
+```json
+// 400 - Same IDs provided
+{"non_field_errors": ["IDs must be different."]}
+```
+
+---
+
 ## Developer Portal Endpoints
 
 Endpoints used by developer portal users to manage their own projects.
@@ -2252,6 +2345,7 @@ Unit moderation and administration for staff, managers, and superusers.
 | **Customer Features** |
 | Inquiry (POST) | - | ✅ | - | - | - | - | - |
 | Favorites (GET/POST/DELETE) | - | ✅ | - | - | - | - | - |
+| Compare (POST) | - | ✅ | - | - | - | - | - |
 | Inquiries (GET) | - | - | - | - | ✅ | ✅ | ✅ |
 | Inquiry Contact (PATCH) | - | - | - | - | ✅ | ✅ | ✅ |
 | **User Management** |

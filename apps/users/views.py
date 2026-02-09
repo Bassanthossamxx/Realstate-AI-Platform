@@ -5,7 +5,11 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from rest_framework_simplejwt.tokens import RefreshToken
 from drf_spectacular.utils import extend_schema, extend_schema_view
+from django.shortcuts import get_object_or_404
 from apps.core.permissions import IsCustomer, IsStaffOrHigher
+from apps.core.choices import ProjectStatus, UnitStatus
+from apps.projects.models import Project
+from apps.units.models import Unit
 from .serializers import (
     UserSerializer,
     RegisterSerializer,
@@ -14,6 +18,12 @@ from .serializers import (
     CustomerInquiryContactSerializer,
     FavoriteCreateSerializer,
     FavoriteListSerializer,
+    CompareProjectsRequestSerializer,
+    CompareUnitsRequestSerializer,
+    CompareProjectSerializer,
+    CompareUnitSerializer,
+    CompareProjectsResponseSerializer,
+    CompareUnitsResponseSerializer,
     token_expiry_info,
 )
 from .models import User, CustomerInquiry, Favorite
@@ -223,4 +233,98 @@ class FavoriteDestroyView(generics.DestroyAPIView):
 FavoriteDestroyView = extend_schema_view(
     delete=extend_schema(tags=['Website/App - Customer'], summary='Remove favorite (customer)'),
 )(FavoriteDestroyView)
+
+
+class CompareProjectsView(APIView):
+    def get_permissions(self):
+        return [IsCustomer()]
+
+    def post(self, request):
+        serializer = CompareProjectsRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        left_id = serializer.validated_data["left_id"]
+        right_id = serializer.validated_data["right_id"]
+
+        base_qs = (
+            Project.objects.select_related("developer", "country", "city")
+            .prefetch_related("features")
+        )
+        left = get_object_or_404(
+            base_qs,
+            id=left_id,
+            status=ProjectStatus.APPROVED,
+            is_active=True,
+        )
+        right = get_object_or_404(
+            base_qs,
+            id=right_id,
+            status=ProjectStatus.APPROVED,
+            is_active=True,
+        )
+
+        return Response(
+            {
+                "left": CompareProjectSerializer(left, context={"request": request}).data,
+                "right": CompareProjectSerializer(right, context={"request": request}).data,
+            }
+        )
+
+
+CompareProjectsView = extend_schema_view(
+    post=extend_schema(
+        tags=['Website/App - Customer'],
+        summary='Compare two projects (customer)',
+        description='Compare two approved and active projects using project IDs.',
+        request=CompareProjectsRequestSerializer,
+        responses=CompareProjectsResponseSerializer,
+    ),
+)(CompareProjectsView)
+
+
+class CompareUnitsView(APIView):
+    def get_permissions(self):
+        return [IsCustomer()]
+
+    def post(self, request):
+        serializer = CompareUnitsRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        left_id = serializer.validated_data["left_id"]
+        right_id = serializer.validated_data["right_id"]
+
+        base_qs = (
+            Unit.objects.select_related("developer", "project", "unit_type")
+            .prefetch_related("features")
+        )
+        left = get_object_or_404(
+            base_qs,
+            id=left_id,
+            status=UnitStatus.APPROVED,
+            is_active=True,
+        )
+        right = get_object_or_404(
+            base_qs,
+            id=right_id,
+            status=UnitStatus.APPROVED,
+            is_active=True,
+        )
+
+        return Response(
+            {
+                "left": CompareUnitSerializer(left, context={"request": request}).data,
+                "right": CompareUnitSerializer(right, context={"request": request}).data,
+            }
+        )
+
+
+CompareUnitsView = extend_schema_view(
+    post=extend_schema(
+        tags=['Website/App - Customer'],
+        summary='Compare two units (customer)',
+        description='Compare two approved and active units using unit IDs.',
+        request=CompareUnitsRequestSerializer,
+        responses=CompareUnitsResponseSerializer,
+    ),
+)(CompareUnitsView)
 
