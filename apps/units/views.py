@@ -233,6 +233,13 @@ class UnitRetrieveUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
 			event_type=EventType.UNIT_VIEW,
 			entity_type=EntityType.UNIT,
 			entity_id=instance.id,
+			metadata={
+				"project_id": instance.project_id,
+				"project_slug": getattr(instance.project, "slug", None),
+				"developer_id": instance.developer_id,
+				"developer_slug": getattr(instance.developer, "slug", None),
+				"unit_type_id": instance.unit_type_id,
+			},
 		)
 		return Response(serializer.data)
 
@@ -272,6 +279,13 @@ class UnitPublicRetrieveView(APIView):
 			event_type=EventType.UNIT_VIEW,
 			entity_type=EntityType.UNIT,
 			entity_id=instance.id,
+			metadata={
+				"project_id": instance.project_id,
+				"project_slug": getattr(instance.project, "slug", None),
+				"developer_id": instance.developer_id,
+				"developer_slug": getattr(instance.developer, "slug", None),
+				"unit_type_id": instance.unit_type_id,
+			},
 		)
 		return Response(serializer.data)
 
@@ -358,7 +372,7 @@ class UnitSpecialOffersView(generics.ListAPIView):
 				is_active=True,
 			)
 		)
-		qs = _apply_unit_filters(qs, self.request.query_params)
+		qs = apply_unit_filters(qs, self.request.query_params)
 		return _apply_unit_sort(qs, self.request.query_params)
 
 
@@ -387,5 +401,5 @@ class UnitResaleListView(generics.ListAPIView):
 			.prefetch_related("features")
 			.filter(is_resale=True, status=UnitStatus.APPROVED, is_active=True)
 		)
-		qs = _apply_unit_filters(qs, self.request.query_params)
+		qs = apply_unit_filters(qs, self.request.query_params)
 		return _apply_unit_sort(qs, self.request.query_params)

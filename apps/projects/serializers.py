@@ -31,6 +31,7 @@ class ProjectBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
 
     developer_name_en = serializers.CharField(source="developer.name_en", read_only=True)
     developer_name_ar = serializers.CharField(source="developer.name_ar", read_only=True)
+    developer_slug = serializers.CharField(source="developer.slug", read_only=True)
     country_name_en = serializers.CharField(source="country.name_en", read_only=True)
     country_name_ar = serializers.CharField(source="country.name_ar", read_only=True)
     city_name_en = serializers.CharField(source="city.name_en", read_only=True)
@@ -47,6 +48,7 @@ class ProjectBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
             "developer",
             "developer_name_en",
             "developer_name_ar",
+            "developer_slug",
             "country",
             "country_name_en",
             "country_name_ar",
@@ -99,11 +101,17 @@ class ProjectBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
         if user is None or not user.is_authenticated:
             data.pop("approved_by", None)
             data.pop("approved_at", None)
+            data.pop("rejection_comment", None)
+            data.pop("created_by", None)
+            data.pop("created_by_role", None)
             return data
 
-        if user.role not in {UserRoles.STAFF, UserRoles.MANAGER, UserRoles.SUPERUSER}:
+        if user.role not in {UserRoles.STAFF, UserRoles.MANAGER, UserRoles.SUPERUSER, UserRoles.DEVELOPER}:
             data.pop("approved_by", None)
             data.pop("approved_at", None)
+            data.pop("rejection_comment", None)
+            data.pop("created_by", None)
+            data.pop("created_by_role", None)
 
         return data
 

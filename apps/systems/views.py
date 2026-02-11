@@ -43,8 +43,10 @@ class GlobalSearchView(APIView):
         project_q = (
             Q(title_en__icontains=query)
             | Q(title_ar__icontains=query)
+            | Q(slug__icontains=query)
             | Q(developer__name_en__icontains=query)
             | Q(developer__name_ar__icontains=query)
+            | Q(developer__slug__icontains=query)
             | Q(country__name_en__icontains=query)
             | Q(country__name_ar__icontains=query)
             | Q(city__name_en__icontains=query)
@@ -55,8 +57,10 @@ class GlobalSearchView(APIView):
         unit_q = (
             Q(title_en__icontains=query)
             | Q(title_ar__icontains=query)
+            | Q(project__slug__icontains=query)
             | Q(developer__name_en__icontains=query)
             | Q(developer__name_ar__icontains=query)
+            | Q(developer__slug__icontains=query)
             | Q(project__title_en__icontains=query)
             | Q(project__title_ar__icontains=query)
             | Q(unit_type__name_en__icontains=query)

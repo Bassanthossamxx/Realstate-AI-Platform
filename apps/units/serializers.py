@@ -38,6 +38,7 @@ class UnitBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
 
     project_slug = serializers.CharField(source="project.slug", read_only=True)
     developer_id = serializers.IntegerField(source="developer.id", read_only=True)
+    developer_slug = serializers.CharField(source="developer.slug", read_only=True)
 
     features = serializers.SerializerMethodField()
 
@@ -48,6 +49,7 @@ class UnitBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
             "project",
             "project_slug",
             "developer_id",
+            "developer_slug",
             "unit_type",
             "is_resale",
             "purchase_type",
@@ -122,11 +124,15 @@ class UnitBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
         if user is None or not user.is_authenticated:
             data.pop("approved_by", None)
             data.pop("approved_at", None)
+            data.pop("rejection_comment", None)
+            data.pop("created_by", None)
             return data
 
-        if user.role not in {UserRoles.STAFF, UserRoles.MANAGER, UserRoles.SUPERUSER}:
+        if user.role not in {UserRoles.STAFF, UserRoles.MANAGER, UserRoles.SUPERUSER, UserRoles.DEVELOPER}:
             data.pop("approved_by", None)
             data.pop("approved_at", None)
+            data.pop("rejection_comment", None)
+            data.pop("created_by", None)
 
         return data
 

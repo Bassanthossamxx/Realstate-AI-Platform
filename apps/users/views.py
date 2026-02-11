@@ -155,7 +155,15 @@ class CustomerInquiryListCreateView(generics.ListCreateAPIView):
             event_type=EventType.INQUIRY,
             entity_type=EntityType.PROJECT if inquiry.project_id else EntityType.UNIT,
             entity_id=inquiry.project_id or inquiry.unit_id,
-            metadata={"inquiry_id": inquiry.id},
+            metadata={
+                "inquiry_id": inquiry.id,
+                "project_id": inquiry.project_id,
+                "project_slug": getattr(getattr(inquiry, "project", None), "slug", None),
+                "developer_id": getattr(getattr(inquiry, "project", None), "developer_id", None),
+                "developer_slug": getattr(getattr(getattr(inquiry, "project", None), "developer", None), "slug", None),
+                "unit_id": inquiry.unit_id,
+                "unit_type_id": inquiry.interested_in_id,
+            },
         )
 
 
@@ -218,6 +226,17 @@ class FavoriteListCreateView(generics.ListCreateAPIView):
             event_type=EventType.FAVORITE_ADD,
             entity_type=entity_type,
             entity_id=entity_id,
+            metadata={
+                "project_id": favorite.project_id,
+                "project_slug": getattr(getattr(favorite, "project", None), "slug", None),
+                "developer_id": getattr(getattr(favorite, "project", None), "developer_id", None)
+                if favorite.project_id
+                else getattr(getattr(favorite, "unit", None), "developer_id", None),
+                "developer_slug": getattr(getattr(getattr(favorite, "project", None), "developer", None), "slug", None)
+                if favorite.project_id
+                else getattr(getattr(getattr(favorite, "unit", None), "developer", None), "slug", None),
+                "unit_id": favorite.unit_id,
+            },
         )
         return Response(response_serializer.data, status=status.HTTP_201_CREATED)
 
@@ -254,6 +273,17 @@ class FavoriteDestroyView(generics.DestroyAPIView):
             event_type=EventType.FAVORITE_REMOVE,
             entity_type=entity_type,
             entity_id=entity_id,
+            metadata={
+                "project_id": instance.project_id,
+                "project_slug": getattr(getattr(instance, "project", None), "slug", None),
+                "developer_id": getattr(getattr(instance, "project", None), "developer_id", None)
+                if instance.project_id
+                else getattr(getattr(instance, "unit", None), "developer_id", None),
+                "developer_slug": getattr(getattr(getattr(instance, "project", None), "developer", None), "slug", None)
+                if instance.project_id
+                else getattr(getattr(getattr(instance, "unit", None), "developer", None), "slug", None),
+                "unit_id": instance.unit_id,
+            },
         )
         return response
 
@@ -296,7 +326,16 @@ class CompareUnitsView(APIView):
             user_agent=request.META.get("HTTP_USER_AGENT", ""),
             event_type=EventType.COMPARE,
             entity_type=EntityType.UNIT,
-            metadata={"left_id": left_id, "right_id": right_id},
+            metadata={
+                "left_id": left_id,
+                "right_id": right_id,
+                "left_project_slug": getattr(left.project, "slug", None),
+                "right_project_slug": getattr(right.project, "slug", None),
+                "left_developer_slug": getattr(left.developer, "slug", None),
+                "right_developer_slug": getattr(right.developer, "slug", None),
+                "left_unit_type_id": left.unit_type_id,
+                "right_unit_type_id": right.unit_type_id,
+            },
         )
 
         return Response(

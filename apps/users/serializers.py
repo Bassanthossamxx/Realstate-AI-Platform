@@ -305,8 +305,10 @@ class CompareUnitSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
 
     project_name_en = serializers.CharField(source="project.title_en", read_only=True)
     project_name_ar = serializers.CharField(source="project.title_ar", read_only=True)
+    project_slug = serializers.CharField(source="project.slug", read_only=True)
     developer_name_en = serializers.CharField(source="developer.name_en", read_only=True)
     developer_name_ar = serializers.CharField(source="developer.name_ar", read_only=True)
+    developer_slug = serializers.CharField(source="developer.slug", read_only=True)
     unit_type_name_en = serializers.CharField(source="unit_type.name_en", read_only=True)
     unit_type_name_ar = serializers.CharField(source="unit_type.name_ar", read_only=True)
     features = serializers.SerializerMethodField()
@@ -318,9 +320,11 @@ class CompareUnitSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
             "project",
             "project_name_en",
             "project_name_ar",
+            "project_slug",
             "developer",
             "developer_name_en",
             "developer_name_ar",
+            "developer_slug",
             "unit_type",
             "unit_type_name_en",
             "unit_type_name_ar",

@@ -213,6 +213,11 @@ class ProjectRetrieveUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
 			event_type=EventType.PROJECT_VIEW,
 			entity_type=EntityType.PROJECT,
 			entity_id=instance.id,
+			metadata={
+				"project_slug": instance.slug,
+				"developer_id": instance.developer_id,
+				"developer_slug": getattr(instance.developer, "slug", None),
+			},
 		)
 		return response
 
