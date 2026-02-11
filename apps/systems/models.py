@@ -54,3 +54,28 @@ class EventLog(models.Model):
 
     def __str__(self) -> str:
         return f"{self.event_type} ({self.entity_type}:{self.entity_id})"
+
+
+class CustomerRecommendationSnapshot(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="recommendation_snapshot",
+    )
+    recommendation_unit_ids = models.JSONField(default=list, blank=True)
+    profile_summary = models.JSONField(blank=True, null=True)
+    chatbot_context = models.JSONField(blank=True, null=True)
+    refreshed_at = models.DateTimeField(blank=True, null=True)
+    valid_until = models.DateTimeField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+        indexes = [
+            models.Index(fields=["valid_until"]),
+            models.Index(fields=["refreshed_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"Recommendation snapshot for user {self.user_id}"

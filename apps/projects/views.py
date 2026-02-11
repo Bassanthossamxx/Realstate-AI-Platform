@@ -13,6 +13,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema
 from apps.core.choices import EntityType, EventType, ProjectStatus, UserRoles
 from apps.core.filters import apply_project_filters
 from apps.core.permissions import IsDeveloper, IsStaffOrHigher
+from apps.systems.recommendations import trigger_weekly_recommendation_refresh_for_request
 from apps.systems.utils import log_event
 
 from .models import Project
@@ -115,6 +116,7 @@ class ProjectListCreateView(generics.ListCreateAPIView):
 	]
 
 	def get_queryset(self):
+		trigger_weekly_recommendation_refresh_for_request(self.request)
 		qs = (
 			Project.objects.select_related("developer", "country", "city", "created_by")
 			.prefetch_related("features")
