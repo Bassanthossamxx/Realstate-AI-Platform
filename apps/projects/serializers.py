@@ -5,9 +5,9 @@ from django.db.models import Count
 from django.utils import timezone
 from rest_framework import serializers
 
-from apps.core.choices import AddedByRoles, ProjectStatus, UnitStatus, UserRoles
+from apps.core.choices import AddedByRoles, AdAppearPlace, ProjectStatus, UnitStatus, UserRoles
 from apps.core.serializers import AbsoluteMediaUrlMixin
-from apps.core.models import Feature
+from apps.core.models import Ad, Feature
 from apps.units.models import Unit
 
 from .models import Project, ProjectImage
@@ -39,6 +39,7 @@ class ProjectBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
 
     features = serializers.SerializerMethodField()
     top_unit_types = serializers.SerializerMethodField()
+    ads_ids = serializers.SerializerMethodField()
 
     class Meta:
         model = Project
@@ -49,6 +50,7 @@ class ProjectBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
             "developer_name_en",
             "developer_name_ar",
             "developer_slug",
+            "ads_ids",
             "country",
             "country_name_en",
             "country_name_ar",
@@ -154,6 +156,11 @@ class ProjectBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
             }
             for row in rows
         ]
+
+    def get_ads_ids(self, _obj: Project) -> list[int]:
+        return list(
+            Ad.objects.filter(appear_place=AdAppearPlace.PROJECTS).values_list("id", flat=True)
+        )
 
 
 class ProjectListSerializer(ProjectBaseSerializer):

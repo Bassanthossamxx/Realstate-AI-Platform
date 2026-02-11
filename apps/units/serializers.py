@@ -6,9 +6,9 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
-from apps.core.choices import ProjectStatus, UnitStatus, UserRoles
+from apps.core.choices import AdAppearPlace, ProjectStatus, UnitStatus, UserRoles
 from apps.core.serializers import AbsoluteMediaUrlMixin
-from apps.core.models import Feature
+from apps.core.models import Ad, Feature
 
 from .models import Unit, UnitImage, UnitType
 
@@ -41,6 +41,7 @@ class UnitBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
     developer_slug = serializers.CharField(source="developer.slug", read_only=True)
 
     features = serializers.SerializerMethodField()
+    ads_ids = serializers.SerializerMethodField()
 
     class Meta:
         model = Unit
@@ -50,6 +51,7 @@ class UnitBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
             "project_slug",
             "developer_id",
             "developer_slug",
+            "ads_ids",
             "unit_type",
             "is_resale",
             "purchase_type",
@@ -135,6 +137,11 @@ class UnitBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
             data.pop("created_by", None)
 
         return data
+
+    def get_ads_ids(self, _obj: Unit) -> list[int]:
+        return list(
+            Ad.objects.filter(appear_place=AdAppearPlace.UNITS).values_list("id", flat=True)
+        )
 
 
 class UnitListSerializer(UnitBaseSerializer):

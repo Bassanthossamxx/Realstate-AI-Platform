@@ -4,7 +4,7 @@ ViewSets for core models with role-based permissions.
 from rest_framework import viewsets
 from rest_framework.filters import SearchFilter
 from rest_framework.permissions import AllowAny
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 
 from .models import Country, City, Slider, Ad, Feature, Article
 from .filters import parse_bool_param
@@ -181,6 +181,14 @@ class AdViewSet(viewsets.ModelViewSet):
     """
     queryset = Ad.objects.all()
     serializer_class = AdSerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if getattr(self, "action", None) == "list":
+            appear_place = (self.request.query_params.get("appear_place") or "").strip().lower()
+            if appear_place:
+                return qs.filter(appear_place=appear_place)
+        return qs
     
     def get_permissions(self):
         if self.action in ['list', 'retrieve']:
@@ -193,7 +201,18 @@ class AdViewSet(viewsets.ModelViewSet):
 
 
 AdViewSet = extend_schema_view(
-    list=extend_schema(tags=['Website/App - Core', 'Dashboard - Core'], summary='List ads (public)'),
+    list=extend_schema(
+        tags=['Website/App - Core', 'Dashboard - Core'],
+        summary='List ads (public)',
+        parameters=[
+            OpenApiParameter(
+                name="appear_place",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                description="Filter by placement: home, projects, units, other",
+            ),
+        ],
+    ),
     retrieve=extend_schema(tags=['Website/App - Core', 'Dashboard - Core'], summary='Retrieve ad (public)'),
     create=extend_schema(tags=['Dashboard - Core'], summary='Create ad (staff+)'),
     update=extend_schema(tags=['Dashboard - Core'], summary='Update ad (staff+)'),
