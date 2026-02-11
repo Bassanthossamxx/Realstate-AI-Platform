@@ -210,7 +210,6 @@ class ProjectRetrieveUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
 		instance = self.get_object()
 		log_event(
 			user=getattr(request, "user", None),
-			ip_address=request.META.get("REMOTE_ADDR", ""),
 			user_agent=request.META.get("HTTP_USER_AGENT", ""),
 			event_type=EventType.PROJECT_VIEW,
 			entity_type=EntityType.PROJECT,

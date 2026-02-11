@@ -229,7 +229,6 @@ class UnitRetrieveUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
 		serializer = UnitDetailSerializer(instance, context={"request": request})
 		log_event(
 			user=getattr(request, "user", None),
-			ip_address=request.META.get("REMOTE_ADDR", ""),
 			user_agent=request.META.get("HTTP_USER_AGENT", ""),
 			event_type=EventType.UNIT_VIEW,
 			entity_type=EntityType.UNIT,
@@ -316,10 +315,17 @@ class UnitSpecialOffersView(generics.ListAPIView):
 	]
 
 	def get_queryset(self):
+		now = timezone.now()
 		qs = (
 			Unit.objects.select_related("developer", "project", "unit_type")
 			.prefetch_related("features")
-			.filter(has_offer=True, status=UnitStatus.APPROVED, is_active=True)
+			.filter(
+				has_offer=True,
+				offer_start_at__lte=now,
+				offer_end_at__gte=now,
+				status=UnitStatus.APPROVED,
+				is_active=True,
+			)
 		)
 		qs = _apply_unit_filters(qs, self.request.query_params)
 		return _apply_unit_sort(qs, self.request.query_params)

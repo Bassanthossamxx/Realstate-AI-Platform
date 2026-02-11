@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import timedelta
+
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
@@ -34,11 +36,7 @@ class UnitImageSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
 class UnitBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
     media_fields = ("cover_image",)
 
-    project_name_en = serializers.CharField(source="project.title_en", read_only=True)
-    project_name_ar = serializers.CharField(source="project.title_ar", read_only=True)
     developer_id = serializers.IntegerField(source="developer.id", read_only=True)
-    developer_name_en = serializers.CharField(source="developer.name_en", read_only=True)
-    developer_name_ar = serializers.CharField(source="developer.name_ar", read_only=True)
 
     features = serializers.SerializerMethodField()
 
@@ -47,12 +45,7 @@ class UnitBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
         fields = [
             "id",
             "project",
-            "project_name_en",
-            "project_name_ar",
-            "developer",
             "developer_id",
-            "developer_name_en",
-            "developer_name_ar",
             "unit_type",
             "is_resale",
             "purchase_type",
@@ -68,6 +61,8 @@ class UnitBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
             "has_offer",
             "offer_percentage",
             "offer_price",
+            "offer_start_at",
+            "offer_end_at",
             "down_payment",
             "installment",
             "maintenance",
@@ -114,6 +109,12 @@ class UnitBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         data.pop("view_count", None)
+        if instance.offer_end_at and instance.offer_end_at <= timezone.now():
+            data["has_offer"] = False
+            data["offer_percentage"] = None
+            data["offer_price"] = None
+            data["offer_start_at"] = None
+            data["offer_end_at"] = None
         request = self.context.get("request")
         user = getattr(request, "user", None)
         if user is None or not user.is_authenticated:
@@ -187,11 +188,29 @@ class UnitWriteSerializer(UnitBaseSerializer):
             return UnitStatus.APPROVED
         return UnitStatus.PENDING
 
+    def _apply_offer_window(self, validated_data, instance: Unit | None = None) -> None:
+        has_offer = validated_data.get("has_offer")
+        if has_offer is False:
+            validated_data["offer_start_at"] = None
+            validated_data["offer_end_at"] = None
+            return
+
+        if has_offer is True:
+            start_at = validated_data.get("offer_start_at")
+            if start_at is None and instance is not None:
+                start_at = instance.offer_start_at
+            if start_at is None:
+                start_at = timezone.now()
+            validated_data["offer_start_at"] = start_at
+            validated_data["offer_end_at"] = start_at + timedelta(days=10)
+
     @transaction.atomic
     def create(self, validated_data):
         request = self.context.get("request")
         user = getattr(request, "user", None)
         images = validated_data.pop("images", [])
+
+        self._apply_offer_window(validated_data)
 
         if user is not None and user.is_authenticated:
             validated_data["created_by"] = user
@@ -219,6 +238,8 @@ class UnitWriteSerializer(UnitBaseSerializer):
         request = self.context.get("request")
         user = getattr(request, "user", None)
         images = validated_data.pop("images", None)
+
+        self._apply_offer_window(validated_data, instance=instance)
 
         if user is not None and user.is_authenticated and user.role == UserRoles.DEVELOPER:
             validated_data["status"] = UnitStatus.PENDING

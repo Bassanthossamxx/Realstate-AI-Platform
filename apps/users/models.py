@@ -121,7 +121,9 @@ class CustomerInquiry(models.Model):
     customer = models.ForeignKey(
         'users.User',
         on_delete=models.CASCADE,
-        related_name='customer_inquiries'
+        related_name='customer_inquiries',
+        blank=True,
+        null=True,
     )
     phone = models.CharField(
         _('phone number'),

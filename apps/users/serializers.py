@@ -200,9 +200,8 @@ class CustomerInquirySerializer(serializers.ModelSerializer):
         customer = validated_data.pop('customer', None)
         if customer is None:
             request = self.context.get('request')
-            if request is None or request.user is None or not request.user.is_authenticated:
-                raise serializers.ValidationError({'customer': 'Authenticated user is required.'})
-            customer = request.user
+            if request is not None and request.user is not None and request.user.is_authenticated:
+                customer = request.user
 
         return CustomerInquiry.objects.create(customer=customer, **validated_data)
 
@@ -291,16 +290,6 @@ class FavoriteCreateSerializer(serializers.ModelSerializer):
         return favorite
 
 
-class CompareProjectsRequestSerializer(serializers.Serializer):
-    left_id = serializers.IntegerField()
-    right_id = serializers.IntegerField()
-
-    def validate(self, attrs):
-        if attrs.get("left_id") == attrs.get("right_id"):
-            raise serializers.ValidationError("IDs must be different.")
-        return attrs
-
-
 class CompareUnitsRequestSerializer(serializers.Serializer):
     left_id = serializers.IntegerField()
     right_id = serializers.IntegerField()
@@ -309,52 +298,6 @@ class CompareUnitsRequestSerializer(serializers.Serializer):
         if attrs.get("left_id") == attrs.get("right_id"):
             raise serializers.ValidationError("IDs must be different.")
         return attrs
-
-
-class CompareProjectSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
-    media_fields = ("cover_image",)
-
-    developer_name_en = serializers.CharField(source="developer.name_en", read_only=True)
-    developer_name_ar = serializers.CharField(source="developer.name_ar", read_only=True)
-    country_name_en = serializers.CharField(source="country.name_en", read_only=True)
-    country_name_ar = serializers.CharField(source="country.name_ar", read_only=True)
-    city_name_en = serializers.CharField(source="city.name_en", read_only=True)
-    city_name_ar = serializers.CharField(source="city.name_ar", read_only=True)
-    features = serializers.SerializerMethodField()
-
-    class Meta:
-        model = Project
-        fields = [
-            "id",
-            "developer",
-            "developer_name_en",
-            "developer_name_ar",
-            "country",
-            "country_name_en",
-            "country_name_ar",
-            "city",
-            "city_name_en",
-            "city_name_ar",
-            "title_en",
-            "title_ar",
-            "badge_en",
-            "badge_ar",
-            "location_text",
-            "starting_price",
-            "cover_image",
-            "map_location",
-            "features",
-        ]
-
-    def get_features(self, obj: Project) -> list[dict]:
-        return [
-            {
-                "id": feature.id,
-                "name_en": feature.name_en,
-                "name_ar": feature.name_ar,
-            }
-            for feature in obj.features.all()
-        ]
 
 
 class CompareUnitSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
@@ -413,11 +356,6 @@ class CompareUnitSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
             }
             for feature in obj.features.all()
         ]
-
-
-class CompareProjectsResponseSerializer(serializers.Serializer):
-    left = CompareProjectSerializer()
-    right = CompareProjectSerializer()
 
 
 class CompareUnitsResponseSerializer(serializers.Serializer):

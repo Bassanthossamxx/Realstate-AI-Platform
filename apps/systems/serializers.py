@@ -39,7 +39,6 @@ class EventLogSerializer(serializers.ModelSerializer):
             "id",
             "user_id",
             "role",
-            "ip_address",
             "user_agent",
             "event_type",
             "entity_type",

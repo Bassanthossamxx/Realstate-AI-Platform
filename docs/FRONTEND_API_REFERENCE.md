@@ -145,6 +145,7 @@ Search units and projects with a single query.
 **Notes**
 - If authenticated and role is not `customer`, returns `403`.
 - For guests, history is scoped to the request IP address.
+- For authenticated customers, history is also scoped by request IP address.
 
 ---
 
@@ -831,6 +832,8 @@ Public units for website and mobile app users.
     "original_price": "1500000.00",
     "has_offer": true,
     "offer_percentage": 10,
+    "offer_start_at": "2026-02-07T10:00:00Z",
+    "offer_end_at": "2026-02-17T10:00:00Z",
     "cover_image": "http://127.0.0.1:8000/media/units/covers/unit.webp",
     "status": "approved",
     "is_active": true,
@@ -872,6 +875,8 @@ Public units for website and mobile app users.
   "original_price": "1500000.00",
   "has_offer": true,
   "offer_percentage": 10,
+  "offer_start_at": "2026-02-07T10:00:00Z",
+  "offer_end_at": "2026-02-17T10:00:00Z",
   "cover_image": "http://127.0.0.1:8000/media/units/covers/unit.webp",
   "status": "approved",
   "is_active": true,
@@ -889,7 +894,8 @@ Public units for website and mobile app users.
 **Authentication**: None (Public)
 
 **Notes**
-- Returns only `approved` and `is_active=true` units with `has_offer=true`.
+- Returns only `approved` and `is_active=true` units with `has_offer=true` and a valid 10-day offer window.
+- Offers last 10 days from `offer_start_at` and are considered expired after `offer_end_at`.
 
 ---
 
@@ -1107,7 +1113,7 @@ Submit inquiries about properties.
 #### Create Inquiry
 
 **Endpoint**: `POST /api/customer/inqury/`  
-**Authentication**: Required (Customer role only)
+**Authentication**: None (Public)
 
 **Request Body**
 
@@ -1149,6 +1155,9 @@ Submit inquiries about properties.
 }
 ```
 
+**Notes**
+- `customer_id` is null for guest submissions.
+
 **Error Responses**
 
 ```json
@@ -1158,8 +1167,8 @@ Submit inquiries about properties.
 // 400 - No project or unit specified
 {"non_field_errors": ["Provide project_id and/or unit_id."]}
 
-// 403 - Not a customer
-{"detail": "You do not have permission to perform this action."}
+// 400 - Invalid phone number
+{"phone": ["Enter a valid phone number."]}
 ```
 
 ---
@@ -1253,54 +1262,16 @@ Allow customers to like (favorite) projects and units.
 
 ### Compare System (`/api/customer/compare/`)
 
-Compare two projects or two units side-by-side.
+Compare two units side-by-side.
 
 **Notes**
 - Only approved + active items can be compared.
 - You must provide two different IDs of the same type.
 
-#### Compare Projects
-
-**Endpoint**: `POST /api/customer/compare/projects/`  
-**Authentication**: Required (Customer role only)
-
-**Request Body**
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `left_id` | integer | Yes | Project ID for left comparison |
-| `right_id` | integer | Yes | Project ID for right comparison |
-
-**Example Request**
-
-```json
-{
-  "left_id": 10,
-  "right_id": 12
-}
-```
-
-**Success Response** `200 OK`
-
-```json
-{
-  "left": {
-    "id": 10,
-    /* Lines omitted: comparison fields (area/price/location/features/etc.) */
-    "cover_image": "http://127.0.0.1:8000/media/projects/covers/project.webp"
-  },
-  "right": {
-    "id": 12,
-    /* Lines omitted: comparison fields (area/price/location/features/etc.) */
-    "cover_image": "http://127.0.0.1:8000/media/projects/covers/project2.webp"
-  }
-}
-```
-
 #### Compare Units
 
 **Endpoint**: `POST /api/customer/compare/units/`  
-**Authentication**: Required (Customer role only)
+**Authentication**: Required (Any authenticated user)
 
 **Request Body**
 
@@ -2386,7 +2357,7 @@ Unit moderation and administration for staff, managers, and superusers.
 
 ### Customer Events (Dashboard)
 
-View customer and guest behavior events (tracked by token or IP).
+View customer behavior events (tracked by access token only).
 
 **Endpoint**: `GET /api/dashboard/customers/events/`  
 **Authentication**: Required (Staff, Manager, or Superuser)
@@ -2399,7 +2370,6 @@ View customer and guest behavior events (tracked by token or IP).
 | `entity_type` | string | `project`, `unit`, `search`, `none` |
 | `entity_id` | integer | Filter by target ID |
 | `user_id` | integer | Filter by customer user ID |
-| `ip` | string | Filter by guest IP |
 | `from` | string | ISO datetime start |
 | `to` | string | ISO datetime end |
 | `limit` | integer | Max items (default: 50) |
@@ -2412,7 +2382,6 @@ View customer and guest behavior events (tracked by token or IP).
     "id": 1,
     "user_id": 5,
     "role": "customer",
-    "ip_address": "197.45.10.12",
     "user_agent": "Mozilla/5.0",
     "event_type": "unit_view",
     "entity_type": "unit",
@@ -2467,9 +2436,9 @@ View customer and guest behavior events (tracked by token or IP).
 | Developers (POST/PATCH) | - | - | - | - | ✅ | ✅ | ✅ |
 | Developers (DELETE) | - | - | - | - | - | ✅ | ✅ |
 | **Customer Features** |
-| Inquiry (POST) | - | ✅ | - | - | - | - | - |
+| Inquiry (POST) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Favorites (GET/POST/DELETE) | - | ✅ | - | - | - | - | - |
-| Compare (POST) | - | ✅ | - | - | - | - | - |
+| Compare (POST) | - | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Inquiries (GET) | - | - | - | - | ✅ | ✅ | ✅ |
 | Inquiry Contact (PATCH) | - | - | - | - | ✅ | ✅ | ✅ |
 | Customer Events (GET) | - | - | - | - | ✅ | ✅ | ✅ |

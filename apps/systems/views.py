@@ -105,7 +105,6 @@ class GlobalSearchView(APIView):
 
         log_event(
             user=user,
-            ip_address=request.META.get("REMOTE_ADDR", ""),
             user_agent=request.META.get("HTTP_USER_AGENT", ""),
             event_type=EventType.SEARCH,
             entity_type=EntityType.SEARCH,
@@ -139,17 +138,15 @@ class GlobalSearchHistoryView(APIView):
             limit = 20
 
         user = getattr(request, "user", None)
-        if user is not None and user.is_authenticated:
-            if user.role != UserRoles.CUSTOMER:
-                return Response(
-                    {"detail": "Only customers can view search history."},
-                    status=status.HTTP_403_FORBIDDEN,
-                )
-            qs = SearchHistory.objects.filter(user=user)
-        else:
-            qs = SearchHistory.objects.filter(
-                ip_address=request.META.get("REMOTE_ADDR", "")
+        if user is not None and user.is_authenticated and user.role != UserRoles.CUSTOMER:
+            return Response(
+                {"detail": "Only customers can view search history."},
+                status=status.HTTP_403_FORBIDDEN,
             )
+
+        qs = SearchHistory.objects.filter(
+            ip_address=request.META.get("REMOTE_ADDR", "")
+        )
 
         rows = list(qs.order_by("-created_at")[:limit])
         serializer = SearchHistorySerializer(rows, many=True)
@@ -161,13 +158,12 @@ class DashboardCustomerEventsView(APIView):
 
     @extend_schema(
         tags=["Dashboard - Customer"],
-        summary="List customer/guest events (staff+)",
+        summary="List customer events (staff+)",
         parameters=[
             OpenApiParameter(name="event_type", type=str, location=OpenApiParameter.QUERY),
             OpenApiParameter(name="entity_type", type=str, location=OpenApiParameter.QUERY),
             OpenApiParameter(name="entity_id", type=int, location=OpenApiParameter.QUERY),
             OpenApiParameter(name="user_id", type=int, location=OpenApiParameter.QUERY),
-            OpenApiParameter(name="ip", type=str, location=OpenApiParameter.QUERY),
             OpenApiParameter(name="from", type=str, location=OpenApiParameter.QUERY),
             OpenApiParameter(name="to", type=str, location=OpenApiParameter.QUERY),
             OpenApiParameter(name="limit", type=int, location=OpenApiParameter.QUERY),
@@ -192,10 +188,6 @@ class DashboardCustomerEventsView(APIView):
         user_id = request.query_params.get("user_id")
         if user_id:
             qs = qs.filter(user_id=user_id)
-
-        ip_address = request.query_params.get("ip")
-        if ip_address:
-            qs = qs.filter(ip_address=ip_address)
 
         from_date = request.query_params.get("from")
         if from_date:

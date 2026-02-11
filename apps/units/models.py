@@ -60,6 +60,8 @@ class Unit(models.Model):
     has_offer = models.BooleanField(default=False)
     offer_percentage = models.PositiveSmallIntegerField(blank=True, null=True)
     offer_price = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
+    offer_start_at = models.DateTimeField(blank=True, null=True)
+    offer_end_at = models.DateTimeField(blank=True, null=True)
     down_payment = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
 
     installment = models.JSONField(validators=[validate_plan_amount_json])
@@ -117,6 +119,8 @@ class Unit(models.Model):
             raise ValidationError({"has_offer": "Offer fields require has_offer=true."})
         if self.offer_percentage is not None and self.offer_percentage > 100:
             raise ValidationError({"offer_percentage": "Offer percentage must be between 0 and 100."})
+        if self.offer_start_at and self.offer_end_at and self.offer_end_at <= self.offer_start_at:
+            raise ValidationError({"offer_end_at": "Offer end time must be after start time."})
 
     def __str__(self) -> str:
         return self.title_en

@@ -7,9 +7,8 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from django.shortcuts import get_object_or_404
 from apps.core.permissions import IsCustomer, IsStaffOrHigher
-from apps.core.choices import EntityType, EventType, ProjectStatus, UnitStatus
+from apps.core.choices import EntityType, EventType, UnitStatus
 from apps.systems.utils import log_event
-from apps.projects.models import Project
 from apps.units.models import Unit
 from .serializers import (
     UserSerializer,
@@ -19,11 +18,8 @@ from .serializers import (
     CustomerInquiryContactSerializer,
     FavoriteCreateSerializer,
     FavoriteListSerializer,
-    CompareProjectsRequestSerializer,
     CompareUnitsRequestSerializer,
-    CompareProjectSerializer,
     CompareUnitSerializer,
-    CompareProjectsResponseSerializer,
     CompareUnitsResponseSerializer,
     token_expiry_info,
 )
@@ -148,14 +144,13 @@ class CustomerInquiryListCreateView(generics.ListCreateAPIView):
         if self.request.method in ['GET', 'HEAD', 'OPTIONS']:
             return [IsStaffOrHigher()]
         if self.request.method == 'POST':
-            return [IsCustomer()]
+            return [AllowAny()]
         return []
 
     def perform_create(self, serializer):
-        inquiry = serializer.save(customer=self.request.user)
+        inquiry = serializer.save()
         log_event(
             user=getattr(self.request, "user", None),
-            ip_address=self.request.META.get("REMOTE_ADDR", ""),
             user_agent=self.request.META.get("HTTP_USER_AGENT", ""),
             event_type=EventType.INQUIRY,
             entity_type=EntityType.PROJECT if inquiry.project_id else EntityType.UNIT,
@@ -166,7 +161,7 @@ class CustomerInquiryListCreateView(generics.ListCreateAPIView):
 
 CustomerInquiryListCreateView = extend_schema_view(
     get=extend_schema(tags=['Dashboard - Customer'], summary='List customer inquiries (staff+)'),
-    post=extend_schema(tags=['Website/App - Customer'], summary='Create inquiry (customer)'),
+    post=extend_schema(tags=['Website/App - Customer'], summary='Create inquiry (public)', description='Create a customer inquiry about a project or unit.'),
 )(CustomerInquiryListCreateView)
 
 
@@ -219,7 +214,6 @@ class FavoriteListCreateView(generics.ListCreateAPIView):
         entity_id = favorite.project_id or favorite.unit_id
         log_event(
             user=getattr(request, "user", None),
-            ip_address=request.META.get("REMOTE_ADDR", ""),
             user_agent=request.META.get("HTTP_USER_AGENT", ""),
             event_type=EventType.FAVORITE_ADD,
             entity_type=entity_type,
@@ -256,7 +250,6 @@ class FavoriteDestroyView(generics.DestroyAPIView):
         response = super().destroy(request, *args, **kwargs)
         log_event(
             user=getattr(request, "user", None),
-            ip_address=request.META.get("REMOTE_ADDR", ""),
             user_agent=request.META.get("HTTP_USER_AGENT", ""),
             event_type=EventType.FAVORITE_REMOVE,
             entity_type=entity_type,
@@ -270,65 +263,9 @@ FavoriteDestroyView = extend_schema_view(
 )(FavoriteDestroyView)
 
 
-class CompareProjectsView(APIView):
-    def get_permissions(self):
-        return [IsCustomer()]
-
-    def post(self, request):
-        serializer = CompareProjectsRequestSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-
-        left_id = serializer.validated_data["left_id"]
-        right_id = serializer.validated_data["right_id"]
-
-        base_qs = (
-            Project.objects.select_related("developer", "country", "city")
-            .prefetch_related("features")
-        )
-        left = get_object_or_404(
-            base_qs,
-            id=left_id,
-            status=ProjectStatus.APPROVED,
-            is_active=True,
-        )
-        right = get_object_or_404(
-            base_qs,
-            id=right_id,
-            status=ProjectStatus.APPROVED,
-            is_active=True,
-        )
-
-        log_event(
-            user=getattr(request, "user", None),
-            ip_address=request.META.get("REMOTE_ADDR", ""),
-            user_agent=request.META.get("HTTP_USER_AGENT", ""),
-            event_type=EventType.COMPARE,
-            entity_type=EntityType.PROJECT,
-            metadata={"left_id": left_id, "right_id": right_id},
-        )
-
-        return Response(
-            {
-                "left": CompareProjectSerializer(left, context={"request": request}).data,
-                "right": CompareProjectSerializer(right, context={"request": request}).data,
-            }
-        )
-
-
-CompareProjectsView = extend_schema_view(
-    post=extend_schema(
-        tags=['Website/App - Customer'],
-        summary='Compare two projects (customer)',
-        description='Compare two approved and active projects using project IDs.',
-        request=CompareProjectsRequestSerializer,
-        responses=CompareProjectsResponseSerializer,
-    ),
-)(CompareProjectsView)
-
-
 class CompareUnitsView(APIView):
     def get_permissions(self):
-        return [IsCustomer()]
+        return [IsAuthenticated()]
 
     def post(self, request):
         serializer = CompareUnitsRequestSerializer(data=request.data)
@@ -356,7 +293,6 @@ class CompareUnitsView(APIView):
 
         log_event(
             user=getattr(request, "user", None),
-            ip_address=request.META.get("REMOTE_ADDR", ""),
             user_agent=request.META.get("HTTP_USER_AGENT", ""),
             event_type=EventType.COMPARE,
             entity_type=EntityType.UNIT,
@@ -374,7 +310,7 @@ class CompareUnitsView(APIView):
 CompareUnitsView = extend_schema_view(
     post=extend_schema(
         tags=['Website/App - Customer'],
-        summary='Compare two units (customer)',
+        summary='Compare two units (authenticated)',
         description='Compare two approved and active units using unit IDs.',
         request=CompareUnitsRequestSerializer,
         responses=CompareUnitsResponseSerializer,
