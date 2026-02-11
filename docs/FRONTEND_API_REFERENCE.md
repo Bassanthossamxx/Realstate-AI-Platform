@@ -28,6 +28,7 @@
 - All timestamps in ISO 8601 format (UTC)
 - Use `multipart/form-data` for file uploads
 - Use `application/json` for JSON data
+- Always send `Authorization: Bearer <access_token>` if the user is logged in, even for public `GET` endpoints, so behavior tracking can power recommendations and chatbot context.
 
 ### Response Codes
 | Code | Meaning |
@@ -115,6 +116,7 @@ Search units and projects with a single query.
 - Results are returned in separate arrays: `units` and `projects`.
 - Only `approved` and `is_active=true` items are returned.
 - Search history is stored for customers (by user) and guests (by IP).
+- Frontend should send access token when available, even though this endpoint is public, to improve personalization quality.
 
 #### Search History
 
@@ -145,7 +147,7 @@ Search units and projects with a single query.
 **Notes**
 - If authenticated and role is not `customer`, returns `403`.
 - For guests, history is scoped to the request IP address.
-- For authenticated customers, history is also scoped by request IP address.
+- For authenticated customers, history is scoped by authenticated user.
 
 ---
 
@@ -811,6 +813,7 @@ Public units for website and mobile app users.
 - Only `approved` and `is_active=true` units are returned.
 - List responses include `cover_image` only (no gallery images).
 - `GET /api/units/{id}/` is for dashboard/developer portal only.
+- Frontend should send access token when available, even though this endpoint is public, to improve recommendations/chatbot personalization.
 
 **Success Response** `200 OK`
 
@@ -855,6 +858,7 @@ Public units for website and mobile app users.
 - Only `approved` and `is_active=true` units are visible publicly.
 - Detail responses include gallery `images`.
 - Dashboard/Developer Portal use `GET /api/units/{id}/`.
+- Frontend should send access token when available, even though this endpoint is public, to improve recommendations/chatbot personalization.
 
 #### Get Unit Details (Dashboard/Developer Portal)
 
@@ -914,6 +918,49 @@ Public units for website and mobile app users.
 
 **Notes**
 - Returns only `approved` and `is_active=true` units with `is_resale=true`.
+
+---
+
+#### Unit Recommendations (Customer)
+
+**Endpoint**: `GET /api/units/recommendation/`  
+**Authentication**: Required (Customer)
+
+**Query Parameters**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `limit` | integer | Number of recommendations. Default `10`, min `10`, max `30`. |
+
+**Success Response** `200 OK`
+
+```json
+{
+  "count": 10,
+  "limit": 10,
+  "results": [
+    {
+      "id": 21,
+      "project": 10,
+      "project_slug": "downtown-views",
+      "developer_id": 1,
+      "developer_slug": "emaar",
+      "unit_type": 1,
+      "title_en": "1BR Apartment",
+      "title_ar": "شقة غرفة واحدة",
+      "area_sqm": "85.00",
+      "original_price": "1500000.00",
+      "delivery_year": 2028,
+      "cover_image": "http://127.0.0.1:8000/media/units/covers/unit.webp"
+    }
+  ]
+}
+```
+
+**Notes**
+- Recommendation ranking uses customer behavior with focus on `area`, `features`, `price`, `developer`, `project`, and nearest `delivery_year`.
+- If personalized matches are not enough, the API backfills from trending approved units.
+- Keep sending access token on public endpoints too, so user behavior continues improving recommendation quality.
 
 ---
 
@@ -1063,6 +1110,7 @@ Public projects for website and mobile app users.
 - Only `approved` and `is_active=true` projects are visible publicly.
 - Detail responses include gallery `images` and developer details.
 - Dashboard/Developer Portal use `GET /api/projects/{id}/`.
+- Frontend should send access token when available, even though this endpoint is public, to improve recommendations/chatbot personalization.
 
 **Success Response** `200 OK`
 

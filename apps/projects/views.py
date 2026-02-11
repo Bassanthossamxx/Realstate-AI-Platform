@@ -69,7 +69,9 @@ def _apply_project_sort(qs, params):
 		description=(
 			"Public users see approved + active projects only. Developers see their own projects. "
 			"Staff/manager/superuser see all projects. Supports search, filters, and sort. "
-			"Each project includes top_unit_types (top 5 by unit count)."
+			"Each project includes top_unit_types (top 5 by unit count). "
+			"Send `Authorization: Bearer <access_token>` when available to improve "
+			"recommendation/chatbot personalization signals."
 		),
 		parameters=[
 			OpenApiParameter(name="search", type=str, location=OpenApiParameter.QUERY),
@@ -236,7 +238,8 @@ class ProjectRetrieveUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
 		summary="Retrieve project by slug (public)",
 		description=(
 			"Detail returns gallery images, developer details, and top_unit_types "
-			"(top 5 by unit count)."
+			"(top 5 by unit count). Public endpoint, but send `Authorization: Bearer <access_token>` "
+			"when available to track customer behavior for personalization."
 		),
 	),
 )

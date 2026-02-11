@@ -28,6 +28,10 @@ class GlobalSearchView(APIView):
     @extend_schema(
         tags=["Website/App - Search"],
         summary="Global search (projects + units)",
+        description=(
+            "Public endpoint. Send `Authorization: Bearer <access_token>` when available "
+            "to store customer behavior correctly for personalization (recommendations/chatbot)."
+        ),
         parameters=[
             OpenApiParameter(name="query", type=str, location=OpenApiParameter.QUERY),
             OpenApiParameter(name="limit", type=int, location=OpenApiParameter.QUERY),
@@ -148,9 +152,12 @@ class GlobalSearchHistoryView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        qs = SearchHistory.objects.filter(
-            ip_address=request.META.get("REMOTE_ADDR", "")
-        )
+        if user is not None and user.is_authenticated and user.role == UserRoles.CUSTOMER:
+            qs = SearchHistory.objects.filter(user=user)
+        else:
+            qs = SearchHistory.objects.filter(
+                ip_address=request.META.get("REMOTE_ADDR", "")
+            )
 
         rows = list(qs.order_by("-created_at")[:limit])
         serializer = SearchHistorySerializer(rows, many=True)

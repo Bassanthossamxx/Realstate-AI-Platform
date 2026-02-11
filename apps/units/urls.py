@@ -3,6 +3,7 @@ from django.urls import path
 from .views import (
     UnitListCreateView,
     UnitPublicRetrieveView,
+    UnitRecommendationView,
     UnitResaleListView,
     UnitRestoreView,
     UnitReviewView,
@@ -22,4 +23,5 @@ urlpatterns = [
     path('units/<int:pk>/restore/', UnitRestoreView.as_view(), name='unit-restore'),
     path('units/offers/', UnitSpecialOffersView.as_view(), name='unit-offers'),
     path('units/resale/', UnitResaleListView.as_view(), name='unit-resale'),
+    path('units/recommendation/', UnitRecommendationView.as_view(), name='unit-recommendation'),
 ]
