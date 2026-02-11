@@ -147,11 +147,10 @@ class ProjectListCreateView(generics.ListCreateAPIView):
 @extend_schema_view(
 	get=extend_schema(
 		tags=[
-			"Website/App - Projects",
 			"Developer Portal - Projects",
 			"Dashboard - Projects",
 		],
-		summary="Retrieve project (public/dashboard)",
+		summary="Retrieve project (dashboard/developer portal)",
 		description=(
 			"Detail returns gallery images, developer details, and top_unit_types "
 			"(top 5 by unit count)."

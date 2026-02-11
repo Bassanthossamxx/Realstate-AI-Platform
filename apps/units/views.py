@@ -171,8 +171,8 @@ class UnitListCreateView(generics.ListCreateAPIView):
 
 @extend_schema_view(
 	get=extend_schema(
-		tags=["Website/App - Units", "Developer Portal - Units", "Dashboard - Units"],
-		summary="Retrieve unit (public/dashboard)",
+		tags=["Developer Portal - Units", "Dashboard - Units"],
+		summary="Retrieve unit (dashboard/developer portal)",
 	),
 	put=extend_schema(
 		tags=["Developer Portal - Units", "Dashboard - Units"],

@@ -35,7 +35,7 @@ class DeveloperListCreateView(generics.ListCreateAPIView):
 
 
 @extend_schema_view(
-	get=extend_schema(tags=['Website/App - Developers'], summary='Retrieve developer (public)'),
+	get=extend_schema(tags=['Dashboard - Developers', 'Developer Portal - Developers'], summary='Retrieve developer (dashboard/developer portal)'),
 	put=extend_schema(tags=['Dashboard - Developers'], summary='Update developer (staff+)'),
 	patch=extend_schema(tags=['Dashboard - Developers'], summary='Partially update developer (staff+)'),
 	delete=extend_schema(tags=['Dashboard - Developers'], summary='Delete developer (manager+)'),

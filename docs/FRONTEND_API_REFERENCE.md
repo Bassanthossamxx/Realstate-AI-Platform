@@ -810,6 +810,7 @@ Public units for website and mobile app users.
 **Notes**
 - Only `approved` and `is_active=true` units are returned.
 - List responses include `cover_image` only (no gallery images).
+- `GET /api/units/{id}/` is for dashboard/developer portal only.
 
 **Success Response** `200 OK`
 
@@ -854,6 +855,11 @@ Public units for website and mobile app users.
 - Only `approved` and `is_active=true` units are visible publicly.
 - Detail responses include gallery `images`.
 - Dashboard/Developer Portal use `GET /api/units/{id}/`.
+
+#### Get Unit Details (Dashboard/Developer Portal)
+
+**Endpoint**: `GET /api/units/{id}/`  
+**Authentication**: Required (Developer, Staff, Manager, or Superuser)
 
 **Success Response** `200 OK`
 
