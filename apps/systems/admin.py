@@ -1,6 +1,8 @@
 from django.contrib import admin
+from django.utils import timezone
 
-from .models import EventLog, SearchHistory
+from .models import CustomerRecommendationSnapshot, EventLog, SearchHistory
+from .recommendations import refresh_customer_recommendation_snapshot
 
 
 @admin.register(SearchHistory)
@@ -22,3 +24,62 @@ class EventLogAdmin(admin.ModelAdmin):
     )
     list_filter = ("event_type", "entity_type", "created_at")
     search_fields = ("user__email",)
+
+
+@admin.register(CustomerRecommendationSnapshot)
+class CustomerRecommendationSnapshotAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "user",
+        "recommendation_count",
+        "is_expired",
+        "refreshed_at",
+        "valid_until",
+        "updated_at",
+    )
+    list_filter = ("refreshed_at", "valid_until", "updated_at")
+    search_fields = ("user__email", "user__full_name")
+    list_select_related = ("user",)
+    readonly_fields = (
+        "created_at",
+        "updated_at",
+        "refreshed_at",
+        "valid_until",
+        "recommendation_count",
+        "is_expired",
+    )
+    fields = (
+        "user",
+        "recommendation_count",
+        "is_expired",
+        "recommendation_unit_ids",
+        "profile_summary",
+        "chatbot_context",
+        "refreshed_at",
+        "valid_until",
+        "created_at",
+        "updated_at",
+    )
+    actions = ("force_refresh_snapshots",)
+
+    @admin.display(description="Recommendations")
+    def recommendation_count(self, obj: CustomerRecommendationSnapshot) -> int:
+        ids = obj.recommendation_unit_ids or []
+        if isinstance(ids, list):
+            return len(ids)
+        return 0
+
+    @admin.display(boolean=True, description="Expired")
+    def is_expired(self, obj: CustomerRecommendationSnapshot) -> bool:
+        if obj.valid_until is None:
+            return True
+        return obj.valid_until <= timezone.now()
+
+    @admin.action(description="Force refresh selected recommendation snapshots")
+    def force_refresh_snapshots(self, request, queryset):
+        refreshed = 0
+        for snapshot in queryset.select_related("user"):
+            refreshed_snapshot = refresh_customer_recommendation_snapshot(snapshot.user, force=True)
+            if refreshed_snapshot is not None:
+                refreshed += 1
+        self.message_user(request, f"Refreshed {refreshed} snapshot(s).")

@@ -21,6 +21,19 @@ RECOMMENDATION_WEEKLY_TTL_DAYS = 7
 RECOMMENDATION_STORAGE_SIZE = 30
 
 
+def _json_safe(value):
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_json_safe(item) for item in value]
+    if hasattr(value, "isoformat"):
+        try:
+            return value.isoformat()
+        except Exception:
+            return value
+    return value
+
+
 def clamp_recommendation_limit(raw_limit: str | None) -> int:
     try:
         limit = int(raw_limit) if raw_limit is not None else RECOMMENDATION_DEFAULT_LIMIT
@@ -398,7 +411,7 @@ def _build_chatbot_context(user, recommendation_unit_ids: list[int], profile_sum
     approved_units_count = Unit.objects.filter(status=UnitStatus.APPROVED, is_active=True).count()
     approved_projects_count = Project.objects.filter(status=ProjectStatus.APPROVED, is_active=True).count()
 
-    return {
+    payload = {
         "generated_at": timezone.now().isoformat(),
         "recommendation_unit_ids": recommendation_unit_ids,
         "profile_summary": profile_summary,
@@ -411,6 +424,7 @@ def _build_chatbot_context(user, recommendation_unit_ids: list[int], profile_sum
             "approved_projects_count": approved_projects_count,
         },
     }
+    return _json_safe(payload)
 
 
 def refresh_customer_recommendation_snapshot(user, *, force: bool = False) -> CustomerRecommendationSnapshot | None:
