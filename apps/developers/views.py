@@ -5,7 +5,7 @@ from rest_framework.permissions import AllowAny
 from drf_spectacular.utils import extend_schema, extend_schema_view
 
 from apps.core.choices import UserRoles
-from apps.core.permissions import IsManagerOrSuperadmin, IsStaffOrHigher
+from apps.core.permissions import IsDeveloper, IsManagerOrSuperadmin, IsStaffOrHigher
 from apps.users.models import User
 
 from .models import Developer
@@ -43,12 +43,19 @@ class DeveloperListCreateView(generics.ListCreateAPIView):
 class DeveloperRetrieveUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
 	"""Retrieve (public) + update (staff+) + delete (manager+) developer."""
 
-	queryset = Developer.objects.all()
+	def get_queryset(self):
+		user = getattr(self.request, "user", None)
+		if user is not None and user.is_authenticated:
+			if user.role == UserRoles.DEVELOPER and user.developer_id:
+				return Developer.objects.filter(id=user.developer_id)
+			if user.role in {UserRoles.STAFF, UserRoles.MANAGER, UserRoles.SUPERUSER}:
+				return Developer.objects.all()
+		return Developer.objects.none()
 	serializer_class = DeveloperSerializer
 
 	def get_permissions(self):
 		if self.request.method in ['GET', 'HEAD', 'OPTIONS']:
-			return [AllowAny()]
+			return [(IsStaffOrHigher | IsDeveloper)()]
 		if self.request.method in ['PUT', 'PATCH']:
 			return [IsStaffOrHigher()]
 		if self.request.method == 'DELETE':
@@ -67,3 +74,14 @@ class DeveloperRetrieveUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
 			instance.save(update_fields=['user'])
 
 		instance.delete()
+
+
+@extend_schema_view(
+	get=extend_schema(tags=['Website/App - Developers'], summary='Retrieve developer by slug (public)'),
+)
+class DeveloperPublicRetrieveView(generics.RetrieveAPIView):
+	permission_classes = [AllowAny]
+	serializer_class = DeveloperSerializer
+	lookup_field = "slug"
+	lookup_url_kwarg = "slug"
+	queryset = Developer.objects.all()

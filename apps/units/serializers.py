@@ -36,6 +36,7 @@ class UnitImageSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
 class UnitBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
     media_fields = ("cover_image",)
 
+    project_slug = serializers.CharField(source="project.slug", read_only=True)
     developer_id = serializers.IntegerField(source="developer.id", read_only=True)
 
     features = serializers.SerializerMethodField()
@@ -45,6 +46,7 @@ class UnitBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
         fields = [
             "id",
             "project",
+            "project_slug",
             "developer_id",
             "unit_type",
             "is_resale",

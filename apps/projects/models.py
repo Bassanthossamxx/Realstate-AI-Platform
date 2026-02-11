@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.utils.text import slugify
 
 from apps.core.choices import AddedByRoles, ProjectStatus
 from apps.core.models import City, Country, Feature
@@ -15,6 +16,15 @@ from apps.core.validation import (
 
 
 class Project(models.Model):
+	def _generate_unique_slug(self) -> str:
+		base_slug = slugify(self.title_en)[:200] or "project"
+		slug = base_slug
+		counter = 1
+		while Project.objects.filter(slug=slug).exclude(id=self.id).exists():
+			slug = f"{base_slug}-{counter}"
+			counter += 1
+		return slug
+
 	developer = models.ForeignKey(
 		"developers.Developer",
 		on_delete=models.CASCADE,
@@ -38,6 +48,7 @@ class Project(models.Model):
 	description_en = models.TextField(validators=[validate_markdown_text])
 	description_ar = models.TextField(validators=[validate_markdown_text])
 	location_text = models.CharField(max_length=255)
+	slug = models.SlugField(max_length=255, unique=True, blank=True)
 
 	starting_price = models.DecimalField(max_digits=12, decimal_places=2)
 
@@ -96,6 +107,11 @@ class Project(models.Model):
 		super().clean()
 		if self.country_id and self.city_id and self.city.country_id != self.country_id:
 			raise ValidationError({"city": "City must belong to the selected country."})
+
+	def save(self, *args, **kwargs):
+		if not self.slug:
+			self.slug = self._generate_unique_slug()
+		super().save(*args, **kwargs)
 
 	def __str__(self) -> str:
 		return self.title_en

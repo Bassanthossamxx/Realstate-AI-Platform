@@ -190,7 +190,7 @@ class ProjectRetrieveUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
 
 	def get_permissions(self):
 		if self.request.method in ["GET", "HEAD", "OPTIONS"]:
-			return [AllowAny()]
+			return [(IsStaffOrHigher | IsDeveloper)()]
 		return [(IsStaffOrHigher | IsDeveloper)()]
 
 	def update(self, request, *args, **kwargs):
@@ -224,6 +224,43 @@ class ProjectRetrieveUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
 			instance.save(update_fields=["is_active"])
 			return
 		instance.delete()
+
+
+@extend_schema_view(
+	get=extend_schema(
+		tags=["Website/App - Projects"],
+		summary="Retrieve project by slug (public)",
+		description=(
+			"Detail returns gallery images, developer details, and top_unit_types "
+			"(top 5 by unit count)."
+		),
+	),
+)
+class ProjectPublicRetrieveView(generics.RetrieveAPIView):
+	permission_classes = [AllowAny]
+	serializer_class = ProjectDetailSerializer
+	lookup_field = "slug"
+	lookup_url_kwarg = "slug"
+
+	def get_queryset(self):
+		return (
+			Project.objects.select_related("developer", "country", "city", "created_by")
+			.prefetch_related("features", "images")
+			.filter(status=ProjectStatus.APPROVED, is_active=True)
+			.order_by("-created_at")
+		)
+
+	def retrieve(self, request, *args, **kwargs):
+		response = super().retrieve(request, *args, **kwargs)
+		instance = self.get_object()
+		log_event(
+			user=getattr(request, "user", None),
+			user_agent=request.META.get("HTTP_USER_AGENT", ""),
+			event_type=EventType.PROJECT_VIEW,
+			entity_type=EntityType.PROJECT,
+			entity_id=instance.id,
+		)
+		return response
 
 
 @extend_schema(

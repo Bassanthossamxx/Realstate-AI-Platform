@@ -208,7 +208,7 @@ class UnitRetrieveUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
 
 	def get_permissions(self):
 		if self.request.method in ["GET", "HEAD", "OPTIONS"]:
-			return [AllowAny()]
+			return [(IsStaffOrHigher | IsDeveloper)()]
 		return [(IsStaffOrHigher | IsDeveloper)()]
 
 	def update(self, request, *args, **kwargs):
@@ -243,6 +243,37 @@ class UnitRetrieveUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
 			instance.save(update_fields=["is_active"])
 			return
 		instance.delete()
+
+
+@extend_schema(
+	tags=["Website/App - Units"],
+	summary="Retrieve unit by project slug + unit id (public)",
+)
+class UnitPublicRetrieveView(APIView):
+	permission_classes = [AllowAny]
+
+	def get(self, request, project_slug: str, unit_id: int):
+		qs = (
+			Unit.objects.select_related("developer", "project", "unit_type")
+			.prefetch_related("features", "images")
+			.filter(
+				status=UnitStatus.APPROVED,
+				is_active=True,
+				project__slug=project_slug,
+			)
+		)
+		instance = get_object_or_404(qs, id=unit_id)
+		Unit.objects.filter(id=instance.id).update(view_count=F("view_count") + 1)
+		instance.refresh_from_db(fields=["view_count"])
+		serializer = UnitDetailSerializer(instance, context={"request": request})
+		log_event(
+			user=getattr(request, "user", None),
+			user_agent=request.META.get("HTTP_USER_AGENT", ""),
+			event_type=EventType.UNIT_VIEW,
+			entity_type=EntityType.UNIT,
+			entity_id=instance.id,
+		)
+		return Response(serializer.data)
 
 
 @extend_schema(

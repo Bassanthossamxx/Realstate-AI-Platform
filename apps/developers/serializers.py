@@ -15,6 +15,7 @@ class DeveloperSerializer(serializers.ModelSerializer):
         model = Developer
         fields = [
             'id',
+            'slug',
             'name_en',
             'name_ar',
             'description_en',
@@ -24,4 +25,4 @@ class DeveloperSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'slug', 'created_at', 'updated_at']

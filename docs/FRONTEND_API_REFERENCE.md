@@ -156,7 +156,6 @@ Search units and projects with a single query.
 Create a new customer account.
 
 **Endpoint**: `POST /api/auth/register/`  
-**Authentication**: None (Public)  
 **Role**: Assigns `customer` role automatically
 
 **Request Body** (`application/json` or `multipart/form-data`)
@@ -819,6 +818,7 @@ Public units for website and mobile app users.
   {
     "id": 21,
     "project": 10,
+    "project_slug": "downtown-views",
     "project_name_en": "Downtown Views",
     "project_name_ar": "داون تاون فيوز",
     "developer": 1,
@@ -847,12 +847,13 @@ Public units for website and mobile app users.
 
 #### Get Unit Details (Public)
 
-**Endpoint**: `GET /api/units/{id}/`  
+**Endpoint**: `GET /api/projects/{project_slug}/units/{unit_id}/`  
 **Authentication**: None (Public)
 
 **Notes**
 - Only `approved` and `is_active=true` units are visible publicly.
 - Detail responses include gallery `images`.
+- Dashboard/Developer Portal use `GET /api/units/{id}/`.
 
 **Success Response** `200 OK`
 
@@ -860,6 +861,7 @@ Public units for website and mobile app users.
 {
   "id": 21,
   "project": 10,
+  "project_slug": "downtown-views",
   "project_name_en": "Downtown Views",
   "project_name_ar": "داون تاون فيوز",
   "developer": 1,
@@ -930,6 +932,7 @@ Real estate development companies.
 [
   {
     "id": 1,
+    "slug": "emaar-properties",
     "name_en": "Emaar Properties",
     "name_ar": "إعمار العقارية",
     "description_en": "Leading real estate developer in the Middle East.",
@@ -946,7 +949,7 @@ Real estate development companies.
 
 #### Get Developer Details
 
-**Endpoint**: `GET /api/developers/{id}/`  
+**Endpoint**: `GET /api/developers/{slug}/`  
 **Authentication**: None (Public)
 
 **Success Response** `200 OK`
@@ -954,6 +957,7 @@ Real estate development companies.
 ```json
 {
   "id": 1,
+  "slug": "emaar-properties",
   "name_en": "Emaar Properties",
   "name_ar": "إعمار العقارية",
   "description_en": "Leading real estate developer in the Middle East with projects across multiple countries.",
@@ -964,6 +968,9 @@ Real estate development companies.
   "updated_at": "2026-02-01T10:00:00Z"
 }
 ```
+
+**Notes**
+- Dashboard/Developer Portal use `GET /api/developers/{id}/`.
 
 ---
 
@@ -998,6 +1005,7 @@ Public projects for website and mobile app users.
 [
   {
     "id": 10,
+    "slug": "downtown-views",
     "developer": 1,
     "developer_name_en": "Emaar Properties",
     "developer_name_ar": "إعمار العقارية",
@@ -1042,18 +1050,20 @@ Public projects for website and mobile app users.
 
 #### Get Project Details (Public)
 
-**Endpoint**: `GET /api/projects/{id}/`  
+**Endpoint**: `GET /api/projects/{slug}/`  
 **Authentication**: None (Public)
 
 **Notes**
 - Only `approved` and `is_active=true` projects are visible publicly.
 - Detail responses include gallery `images` and developer details.
+- Dashboard/Developer Portal use `GET /api/projects/{id}/`.
 
 **Success Response** `200 OK`
 
 ```json
 {
   "id": 10,
+  "slug": "downtown-views",
   "developer": 1,
   "developer_name_en": "Emaar Properties",
   "developer_name_ar": "إعمار العقارية",
@@ -1100,7 +1110,6 @@ Public projects for website and mobile app users.
   ]
 }
 ```
-
 ---
 
 ### Customer Inquiries (`/api/customer/inqury/`)

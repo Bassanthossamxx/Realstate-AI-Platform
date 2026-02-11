@@ -1,5 +1,6 @@
 from django.db import models
 from django.conf import settings
+from django.utils.text import slugify
 
 from apps.core.validation import (
     validate_arabic_text,
@@ -10,6 +11,15 @@ from apps.core.validation import (
 
 
 class Developer(models.Model):
+    def _generate_unique_slug(self) -> str:
+        base_slug = slugify(self.name_en)[:200] or "developer"
+        slug = base_slug
+        counter = 1
+        while Developer.objects.filter(slug=slug).exclude(id=self.id).exists():
+            slug = f"{base_slug}-{counter}"
+            counter += 1
+        return slug
+
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -26,6 +36,7 @@ class Developer(models.Model):
 
     logo = models.ImageField(upload_to="developers/logos/", validators=[validate_image_is_image])
     website_url = models.CharField(max_length=500, blank=True, validators=[validate_http_https_url])
+    slug = models.SlugField(max_length=255, unique=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -35,3 +46,8 @@ class Developer(models.Model):
 
     def __str__(self):
         return self.name_en
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = self._generate_unique_slug()
+        super().save(*args, **kwargs)

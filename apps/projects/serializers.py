@@ -43,6 +43,7 @@ class ProjectBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
         model = Project
         fields = [
             "id",
+            "slug",
             "developer",
             "developer_name_en",
             "developer_name_ar",
@@ -79,6 +80,7 @@ class ProjectBaseSerializer(AbsoluteMediaUrlMixin, serializers.ModelSerializer):
         ]
         read_only_fields = [
             "id",
+            "slug",
             "status",
             "is_active",
             "rejection_comment",
