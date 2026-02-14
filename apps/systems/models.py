@@ -81,9 +81,15 @@ class CustomerRecommendationSnapshot(models.Model):
         return f"Recommendation snapshot for user {self.user_id}"
 
 
+from django.conf import settings
+from django.db import models
+
+
 class ChatSession(models.Model):
+
     LANGUAGE_EN = "en"
     LANGUAGE_AR = "ar"
+
     LANGUAGE_CHOICES = [
         (LANGUAGE_EN, "English"),
         (LANGUAGE_AR, "Arabic"),
@@ -94,9 +100,26 @@ class ChatSession(models.Model):
         on_delete=models.CASCADE,
         related_name="chat_sessions",
     )
-    language = models.CharField(max_length=2, choices=LANGUAGE_CHOICES, blank=True)
-    title = models.CharField(max_length=255, blank=True)
+
+    language = models.CharField(
+        max_length=2,
+        choices=LANGUAGE_CHOICES,
+        default=LANGUAGE_EN,
+    )
+
+    title = models.CharField(
+        max_length=255,
+        blank=True,
+    )
+
     is_active = models.BooleanField(default=True)
+
+    # future-proof (if you ever support multi-platform chat)
+    source = models.CharField(
+        max_length=20,
+        default="chatbot",
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -105,16 +128,18 @@ class ChatSession(models.Model):
         indexes = [
             models.Index(fields=["user", "updated_at"]),
             models.Index(fields=["user", "created_at"]),
+            models.Index(fields=["is_active"]),
         ]
 
-    def __str__(self) -> str:
-        return f"Chat session {self.id} for user {self.user_id}"
-
+    def __str__(self):
+        return f"ChatSession #{self.id} - User {self.user_id}"
 
 class ChatMessage(models.Model):
+    
     ROLE_USER = "user"
     ROLE_ASSISTANT = "assistant"
     ROLE_SYSTEM = "system"
+
     ROLE_CHOICES = [
         (ROLE_USER, "User"),
         (ROLE_ASSISTANT, "Assistant"),
@@ -126,12 +151,39 @@ class ChatMessage(models.Model):
         on_delete=models.CASCADE,
         related_name="messages",
     )
-    role = models.CharField(max_length=20, choices=ROLE_CHOICES)
+
+    role = models.CharField(
+        max_length=20,
+        choices=ROLE_CHOICES,
+    )
+
     content = models.TextField()
-    intent = models.CharField(max_length=50, blank=True)
-    filters = models.JSONField(blank=True, null=True)
-    metadata = models.JSONField(blank=True, null=True)
-    latency_ms = models.PositiveIntegerField(blank=True, null=True)
+
+    # structured tracking
+    intent = models.CharField(
+        max_length=50,
+        blank=True,
+        db_index=True,
+    )
+
+    filters = models.JSONField(
+        blank=True,
+        null=True,
+    )
+
+    metadata = models.JSONField(
+        blank=True,
+        null=True,
+    )
+
+    latency_ms = models.PositiveIntegerField(
+        blank=True,
+        null=True,
+    )
+
+    # optional moderation / cleanup support
+    is_deleted = models.BooleanField(default=False)
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -142,5 +194,5 @@ class ChatMessage(models.Model):
             models.Index(fields=["intent", "created_at"]),
         ]
 
-    def __str__(self) -> str:
-        return f"{self.role} message {self.id} in session {self.session_id}"
+    def __str__(self):
+        return f"{self.role.upper()} #{self.id} (Session {self.session_id})"

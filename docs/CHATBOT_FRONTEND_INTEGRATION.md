@@ -1,15 +1,16 @@
-# Chatbot Frontend Integration Guide
+# Chatbot Frontend Integration
 
-This guide is for website/mobile/dashboard frontend developers using the chatbot APIs.
+This guide covers the public chatbot endpoint and dashboard history endpoints for frontend teams.
 
 ## Endpoints
 
-1. Customer chat (website/app)
+Customer chat (website/app):
 - `POST /api/chat/`
 - Auth: `Bearer` token (customer user)
 
-2. Dashboard chat history (staff/manager/superuser)
+Dashboard chat history (staff/manager/superuser):
 - `GET /api/dashboard/customers/chat-history/`
+- `GET /api/dashboard/chat/<session_id>/`
 - Auth: `Bearer` token (staff+)
 
 ## 1) Customer Chat API
@@ -25,86 +26,79 @@ This guide is for website/mobile/dashboard frontend developers using the chatbot
 
 Fields:
 - `message` (required): user message text.
-- `session_id` (optional): pass existing session to continue chat context.
-  - If omitted, backend creates a new session automatically.
+- `session_id` (optional): pass an existing session to keep context. If omitted, the backend creates a new session.
 
-### Response shape
+### Response
 
 ```json
 {
-  "message": "I found matching units...",
+  "message": "I found matching units. Would you like details?",
   "intent": "search_units",
   "data": {
-    "units": [],
-    "cards": []
+    "units": []
   },
   "meta": {
     "session_id": 14,
-    "language": "en"
+    "language": "en",
+    "confidence": 0.82,
+    "result_count": 0,
+    "latency_ms": 420,
+    "fallback": false
   }
 }
 ```
 
 Important:
-- `message`: ready-to-render support text.
-- `intent`: detected intent for current turn.
-- `data`: structured payload for UI components.
-- `meta.session_id`: always persist this on frontend for next turns.
-- `meta.language`: current response language.
+- `message`: ready-to-render response text.
+- `intent`: detected intent for the current turn.
+- `data`: structured payload for UI rendering.
+- `meta.session_id`: store this and send it with the next user message.
+- `meta.language`: active session language (`en` or `ar`).
+- `meta.confidence`: intent confidence.
+- `meta.result_count`: number of matches when applicable.
+- `meta.fallback`: `true` when the service used the generic error response.
 
-## Language behavior
+### Session rules
 
-- Arabic user message -> Arabic response.
-- English user message -> English response.
-- Neutral message (no clear Arabic/English letters) keeps current session language.
+- If you omit `session_id`, the backend creates a new session and returns `meta.session_id`.
+- Use the same `session_id` to preserve context and recent messages.
 
-## Main intents you should support in UI
+### Language switching
 
-- `search_units`
-- `recommend_units`
-- `unit_details`
-- `project_details`
-- `developer_details`
-- `special_offers`
-- `resell_units`
-- `article_question`
-- `compare_units`
-- `create_inquiry`
-- `change_language`
-- `general_question`
+- Arabic script in the message sets the session language to `ar`.
+- English letters in the message set the session language to `en`.
+- Neutral messages (no Arabic/English letters) keep the current session language.
 
-## Cards rendering
+### Intent data shapes
 
-`data.cards` contains unified cards for quick UI rendering:
-- unit card: `type=unit`, `title`, `subtitle`, `price`
-- project card: `type=project`, `title`, `subtitle`, `price`
-- developer card: `type=developer`, `title`, `slug`
-- article card: `type=article`, `title`, `subtitle`
+Depending on `intent`, `data` includes:
+- `search_units`: `{ "units": [ { id, title_en, title_ar, price, project_name_en, project_name_ar } ] }`
+- `unit_details`: `{ "unit": { id, title_en, title_ar, price } }`
+- `project_details`: `{ "project": { id, title_en, title_ar, starting_price } }` or `{ "projects": [ ... ] }`
+- `developer_details`: `{ "developer": { id, name_en, name_ar } }`
+- `recommend_units`: `{ "units": [ ... ] }` (personalized using recommendations + event history)
+- `compare_units`: `{ "left": { ... }, "right": { ... } }`
+- `create_inquiry`: `{ "inquiry": { "created": true|false, "status": "created|missing_phone|missing_target|missing_target_and_phone|missing_unit_type" } }`
 
-Use `cards` for compact chat UI. Use full objects in `data` for details pages.
+When no exact results are found, backend may include suggestions:
+- `suggested_projects`: list of fallback projects
+- `suggested_units`: list of fallback units
 
-## Inquiry flow (multi-turn)
+Personalization signals used by the chatbot:
+- recent search history
+- event tracking (views, favorites, inquiries)
+- recommendation snapshot
 
-When user asks for human support, bot uses `intent=create_inquiry`.
+### Low-confidence behavior
 
-Required business fields:
-- phone
-- target (`project` or `unit`)
-- unit type (direct or inferred)
+If the classifier is unsure, you may receive:
+- `intent: "general_question"`
+- `meta.low_confidence: true`
+The message will ask the user to clarify.
 
-Flow:
-1. Bot may return missing status (example: `missing_target`, `missing_phone`).
-2. Next user message can complete missing info.
-3. Bot auto-continues pending inquiry and creates it when enough data exists.
-4. Success response includes `created=true` and call SLA (within 24 hours).
+## 2) Dashboard Chat History APIs
 
-Frontend recommendation:
-- Do not reset `session_id` during inquiry flow.
-- Keep sending user text normally; backend completes pending inquiry state.
-
-## 2) Dashboard Chat History API
-
-### Request
+### List sessions
 
 `GET /api/dashboard/customers/chat-history/?sessions_limit=20&messages_limit=100`
 
@@ -116,53 +110,47 @@ Optional query params:
 - `from` (ISO datetime)
 - `to` (ISO datetime)
 
-### Response shape
+### Single session
+
+`GET /api/dashboard/chat/<session_id>/`
+
+### Response shape (list or single session)
 
 ```json
-[
-  {
-    "session_id": 14,
-    "user_id": 3,
-    "user_full_name": "testcustomer",
-    "user_email": "demo1@test.com",
-    "language": "en",
-    "created_at": "2026-02-14T18:00:00Z",
-    "updated_at": "2026-02-14T18:10:00Z",
-    "total_messages": 12,
-    "returned_messages": 10,
-    "messages": [
-      {
-        "id": 100,
-        "role": "customer",
-        "original_role": "user",
-        "content": "need human help",
-        "intent": null,
-        "created_at": "2026-02-14T18:01:00Z"
-      },
-      {
-        "id": 101,
-        "role": "ai",
-        "original_role": "assistant",
-        "content": "Sure. To create the inquiry...",
-        "intent": "create_inquiry",
-        "created_at": "2026-02-14T18:01:02Z"
-      }
-    ]
-  }
-]
+{
+  "session_id": 14,
+  "user_id": 3,
+  "user_full_name": "testcustomer",
+  "user_email": "demo1@test.com",
+  "language": "en",
+  "created_at": "2026-02-14T18:00:00Z",
+  "updated_at": "2026-02-14T18:10:00Z",
+  "total_messages": 12,
+  "returned_messages": 10,
+  "messages": [
+    {
+      "id": 100,
+      "role": "customer",
+      "original_role": "user",
+      "content": "need human help",
+      "intent": null,
+      "created_at": "2026-02-14T18:01:00Z"
+    }
+  ]
+}
 ```
 
 Dashboard tips:
 - Use `role` for chat bubble style (`customer` vs `ai`).
-- Use `intent` for admin tagging/filtering.
-- Use `total_messages` vs `returned_messages` to show truncation.
+- Use `intent` for admin tagging or filtering.
+- `total_messages` vs `returned_messages` shows truncation when limits apply.
 
-## Swagger
+## Swagger / Interactive Testing
 
-Swagger now includes:
-- chat endpoint behavior notes + request/response examples.
-- dashboard chat history usage notes + response example.
+- Swagger UI: `/`
+- Schema JSON: `/api/schema/`
 
-Open Swagger at `/` and check:
+Look under:
 - `Website/App - Customer -> Customer chatbot`
 - `Dashboard - Customer -> List customer chatbot history (staff+)`
+- `Dashboard - Customer -> Retrieve a single chat session (staff+)`

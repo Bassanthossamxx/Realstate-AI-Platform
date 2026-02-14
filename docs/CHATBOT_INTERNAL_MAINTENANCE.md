@@ -1,152 +1,102 @@
-# Chatbot Internal Maintenance Guide
+# Chatbot Backend Reference
 
-This document explains how the chatbot works internally, where to edit behavior, and how to extend it safely.
+This document describes the current chatbot backend implementation and where to change behavior.
 
 ## Core files
 
-- Service logic: `apps/systems/services/chatbot_service.py`
-- Public chat endpoint: `apps/systems/chat_views.py`
-- Dashboard chat history endpoint: `apps/systems/views.py`
-- Chat serializers: `apps/systems/serializers.py`
+- API views: `apps/systems/views.py`
+- Chatbot service: `apps/systems/chatbot/service.py`
+- OpenAI client: `apps/systems/chatbot/client.py`
+- Intent extraction: `apps/systems/chatbot/intent.py`
+- Intent execution: `apps/systems/chatbot/executor.py`
+- Response generation: `apps/systems/chatbot/responder.py`
+- Context manager: `apps/systems/chatbot/context.py`
+- Data models: `apps/systems/models.py`
+- Serializers: `apps/systems/serializers.py`
 - Tone/playbook: `docs/CHATBOT_SUPPORT_PLAYBOOK.md`
 
-## High-level architecture
+## Runtime flow
 
-1. Request comes to `POST /api/chat/` in `ChatbotView`.
-2. `ChatbotService.handle_user_message()` runs full pipeline.
-3. Pipeline:
-   - sync language from current message
-   - save user `ChatMessage`
-   - extract intent + filters using OpenAI (`_extract_intent`)
-   - execute DB query/action by intent (`_execute_intent`)
-   - attach UI cards (`_attach_cards`)
-   - build support-style text message (`_format_assistant_message`)
-   - save assistant `ChatMessage`
-4. API response is validated by `ChatResponseSerializer`.
-5. `chat_views.py` strips internal meta fields before returning response.
+1. `POST /api/chat/` hits `ChatbotView`.
+2. The view validates `ChatRequestSerializer` and creates or reuses a `ChatSession`.
+3. `ChatbotService.handle_user_message()` runs:
+   - Detect language per message and update the session if needed.
+   - Save the user `ChatMessage`.
+   - Extract intent + filters via OpenAI.
+   - Execute ORM logic for the intent.
+   - Generate a natural-language response using OpenAI.
+   - Save the assistant `ChatMessage`.
+4. Response is validated by `ChatResponseSerializer` and returned.
 
-## Intents currently supported
+## Data storage
 
-Defined in `ALLOWED_INTENTS`:
+Models:
+- `ChatSession`: owner, language, title, timestamps.
+- `ChatMessage`: role, content, intent, filters, latency, timestamps.
+
+Important fields:
+- `ChatSession.language` is updated per message when Arabic/English text is detected.
+- `ChatMessage.intent` is persisted for analytics and dashboard review.
+- `ChatMessage.is_deleted` is supported but not set by the chatbot logic.
+
+## Intent system
+
+Allowed intents are defined in `apps/systems/chatbot/schemas.py`:
 - `search_units`
 - `recommend_units`
 - `unit_details`
 - `project_details`
 - `developer_details`
-- `special_offers`
-- `resell_units`
-- `article_question`
-- `compare_units`
 - `create_inquiry`
-- `change_language`
 - `general_question`
 
-## Language behavior
+Execution logic lives in `apps/systems/chatbot/executor.py` and uses ORM queries only.
+Some intents are currently stubbed (e.g., `recommend_units`, `create_inquiry`).
 
-- Session language is synced per incoming message:
-  - Arabic text -> Arabic
-  - English text -> English
-  - Neutral text -> keep previous session language
-- Methods:
-  - `_sync_session_language_from_message`
-  - `_detect_language_with_fallback`
+## Language detection
 
-## Response style and support tone
+`ChatbotService._detect_language()` uses:
+- Arabic script detection to switch to `ar`.
+- Basic Latin letters to switch to `en`.
+- Neutral messages keep the existing session language.
 
-Main formatter:
-- `_build_plain_text_message`
+## OpenAI usage
 
-Support helpers:
-- `_build_units_support_message`
-- `_build_developer_support_message`
-- `_build_inquiry_support_message`
-- `_support_small_talk_response`
-- `_support_follow_up_question`
-- `_company_intro`
+`OpenAIClient` calls the Chat Completions API directly using `urllib`.
+Settings from `config/settings.py`:
+- `OPENAI_API_KEY`
+- `OPENAI_MODEL` (default: `gpt-4o`)
+- `OPENAI_TIMEOUT_SECONDS`
 
-If you need to change chatbot wording, start here first.
+If the OpenAI call fails, the service returns a generic fallback response and sets
+`meta.fallback = true`.
 
-## Inquiry flow (important)
+## Dashboard history endpoints
 
-Main method:
-- `_create_inquiry`
+- `GET /api/dashboard/customers/chat-history/` lists sessions with messages.
+- `GET /api/dashboard/chat/<session_id>/` returns a single session.
 
-Resolver helpers:
-- `_resolve_inquiry_project`
-- `_resolve_inquiry_unit`
-- `_resolve_inquiry_unit_type`
+Both are staff+ only and implemented in `apps/systems/views.py`.
 
-Business behavior:
-- Requires phone + target (project/unit) + unit type (direct or inferred).
-- If missing fields, returns pending statuses:
-  - `missing_target`
-  - `missing_phone`
-  - `missing_target_and_phone`
-  - `missing_unit_type`
-- If complete:
-  - creates `CustomerInquiry`
-  - logs event via `log_event(... EventType.INQUIRY ...)`
-  - returns `created=true`, masked phone, and `contact_eta_hours=24`.
+## Swagger documentation
 
-## Multi-turn pending inquiry completion
+Swagger annotations are in:
+- `apps/systems/views.py` for `ChatbotView` and chat history endpoints.
 
-Implemented in `handle_user_message` with:
-- `_get_pending_inquiry_context`
-- `_is_inquiry_followup_intent`
-
-Behavior:
-- If last assistant inquiry is pending and current user message looks like follow-up,
-  service forces `create_inquiry` intent and merges old pending filters with new filters.
-- This allows user to provide missing details in next message without restarting flow.
-
-## Meta visibility
-
-Internal tracking fields like confidence/latency are still generated in service.
-Public API strips:
-- `confidence`
-- `filters`
-- `result_count`
-- `latency_ms`
-- `fallback`
-
-Stripping is done in:
-- `apps/systems/chat_views.py`
-
-## Swagger docs
-
-Updated endpoint docs with examples in:
-- `apps/systems/chat_views.py`
-- `apps/systems/views.py` (dashboard chat history)
-- field help text in `apps/systems/serializers.py`
+Swagger UI is served at `/` and the schema at `/api/schema/`.
 
 ## How to add a new intent
 
-1. Add intent to `ALLOWED_INTENTS`.
-2. Add schema fields in `INTENT_SCHEMA` if needed.
-3. Update extractor system prompt in `_extract_intent`.
-4. Add execution branch in `_execute_intent`.
-5. Add formatter branch in `_build_plain_text_message`.
-6. Add/attach structured data serializers if needed.
-7. Update docs:
-   - `docs/CHATBOT_FRONTEND_INTEGRATION.md`
-   - `docs/CHATBOT_SUPPORT_PLAYBOOK.md`
-   - Swagger descriptions/examples
+1. Add the intent to `ALLOWED_INTENTS` in `schemas.py`.
+2. Update the classifier prompt in `intent.py` if needed.
+3. Implement business logic in `executor.py`.
+4. Update the response formatting in `responder.py` (prompt/context).
+5. Update frontend docs and Swagger examples.
 
-## Safe-change checklist
+## Safe change checklist
 
 Before merging:
-1. Run `python manage.py check`
-2. Test language switching EN<->AR in same session
-3. Test inquiry multi-turn:
-   - start with missing fields
-   - send missing info in next message
-   - verify inquiry is created
-4. Verify dashboard chat history still returns valid structure
-5. Verify public chat `meta` does not leak internal metrics
-
-## Notes
-
-- If you edit support wording, keep it human and sales-support style.
-- If you edit inquiry logic, preserve 24-hour callback promise in responses.
-- If changing card shapes, coordinate with frontend rendering.
-- If adding/removing response fields, update Swagger examples and frontend doc in same PR.
+1. Validate environment variables for OpenAI.
+2. Test English and Arabic switching in the same session.
+3. Confirm chat history endpoints still return valid data.
+4. Review Swagger examples after changes.

@@ -9,7 +9,7 @@ from rest_framework import status
 from drf_spectacular.utils import OpenApiExample, OpenApiParameter, OpenApiResponse, extend_schema
 
 from apps.core.choices import EntityType, EventType, ProjectStatus, UnitStatus, UserRoles
-from apps.core.permissions import IsStaffOrHigher
+from apps.core.permissions import IsStaffOrHigher , IsCustomer
 from apps.projects.models import Project
 from apps.projects.serializers import ProjectListSerializer
 from apps.units.models import Unit
@@ -23,6 +23,22 @@ from .serializers import (
     EventLogSerializer,
 )
 from .utils import log_event
+from django.shortcuts import get_object_or_404
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status
+
+from apps.core.permissions import IsCustomer
+from apps.systems.models import ChatSession
+from apps.systems.serializers import (
+    ChatRequestSerializer,
+    ChatResponseSerializer,
+)
+from apps.systems.chatbot.service import ChatbotService
+from apps.systems.models import ChatSession, ChatMessage
+from apps.systems.serializers import DashboardChatSessionHistorySerializer
+from apps.core.permissions import IsStaffOrHigher
+
 
 
 class GlobalSearchView(APIView):
@@ -388,3 +404,127 @@ class DashboardCustomerChatHistoryView(APIView):
         except (TypeError, ValueError):
             parsed = default
         return min(max_value, max(1, parsed))
+
+
+class ChatbotView(APIView):
+    permission_classes = [IsCustomer]
+
+    @extend_schema(
+        tags=["Website/App - Customer"],
+        summary="Customer chatbot (website/app)",
+        description=(
+            "Send a customer message and receive a response from the chatbot. "
+            "Pass `session_id` to continue the same conversation. "
+            "Language is detected per message (Arabic/English) and stored on the session."
+        ),
+        request=ChatRequestSerializer,
+        responses={
+            200: OpenApiResponse(
+                response=ChatResponseSerializer,
+                description="Chatbot response payload.",
+                examples=[
+                    OpenApiExample(
+                        "Chat Response (EN)",
+                        value={
+                            "message": "I found matching units. Would you like details?",
+                            "intent": "search_units",
+                            "data": {
+                                "units": [
+                                    {
+                                        "id": 10,
+                                        "title_en": "Studio",
+                                        "title_ar": "Studio",
+                                        "price": "1200000",
+                                        "project_name_en": "New Cairo",
+                                        "project_name_ar": "New Cairo",
+                                    }
+                                ]
+                            },
+                            "meta": {
+                                "session_id": 14,
+                                "language": "en",
+                                "confidence": 0.82,
+                                "latency_ms": 420,
+                                "fallback": False,
+                            },
+                        },
+                        response_only=True,
+                    )
+                ],
+            )
+        },
+    )
+    def post(self, request):
+        serializer = ChatRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        session_id = serializer.validated_data.get("session_id")
+
+        if session_id:
+            session = get_object_or_404(
+                ChatSession.objects.filter(user=request.user, is_active=True),
+                id=session_id,
+            )
+        else:
+            session = ChatSession.objects.create(user=request.user)
+
+        service = ChatbotService(
+            user=request.user,
+            session=session,
+            user_agent=request.META.get("HTTP_USER_AGENT", ""),
+        )
+
+        payload = service.handle_user_message(
+            message=serializer.validated_data["message"]
+        )
+
+        response_serializer = ChatResponseSerializer(data=payload)
+        response_serializer.is_valid(raise_exception=True)
+
+        return Response(
+            response_serializer.validated_data,
+            status=status.HTTP_200_OK,
+        )
+
+class DashboardChatSessionView(APIView):
+    permission_classes = [IsStaffOrHigher]
+
+    @extend_schema(
+        tags=["Dashboard - Customer"],
+        summary="Retrieve a single chat session (staff+)",
+        description="Returns a single chat session with all messages for review.",
+        responses=DashboardChatSessionHistorySerializer,
+    )
+    def get(self, request, session_id):
+
+        session = get_object_or_404(ChatSession, id=session_id)
+
+        messages_qs = session.messages.filter(is_deleted=False)
+
+        messages_data = []
+        for m in messages_qs:
+            messages_data.append({
+                "id": m.id,
+                "role": "customer" if m.role == ChatMessage.ROLE_USER else "ai",
+                "original_role": m.role,
+                "content": m.content,
+                "intent": m.intent,
+                "created_at": m.created_at,
+            })
+
+        payload = {
+            "session_id": session.id,
+            "user_id": session.user.id,
+            "user_full_name": session.user.get_full_name(),
+            "user_email": session.user.email,
+            "language": session.language,
+            "created_at": session.created_at,
+            "updated_at": session.updated_at,
+            "total_messages": messages_qs.count(),
+            "returned_messages": len(messages_data),
+            "messages": messages_data,
+        }
+
+        serializer = DashboardChatSessionHistorySerializer(payload)
+
+        return Response(serializer.data)

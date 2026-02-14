@@ -48,25 +48,19 @@ class EventLogSerializer(serializers.ModelSerializer):
         ]
 
 
+# ===============================
+# CUSTOMER CHAT
+# ===============================
+
 class ChatRequestSerializer(serializers.Serializer):
-    message = serializers.CharField(
-        max_length=4000,
-        help_text=(
-            "User message text in Arabic or English. "
-            "Chatbot auto-detects language per message."
-        ),
-    )
+    message = serializers.CharField(max_length=4000)
     session_id = serializers.IntegerField(
         required=False,
         allow_null=True,
         min_value=1,
-        help_text=(
-            "Optional existing chat session ID. "
-            "If omitted, backend creates a new session."
-        ),
     )
 
-    def validate_message(self, value: str) -> str:
+    def validate_message(self, value):
         cleaned = value.strip()
         if not cleaned:
             raise serializers.ValidationError("Message is required.")
@@ -74,17 +68,15 @@ class ChatRequestSerializer(serializers.Serializer):
 
 
 class ChatResponseSerializer(serializers.Serializer):
-    message = serializers.CharField(help_text="Natural-language assistant reply.")
-    intent = serializers.CharField(help_text="Resolved chatbot intent for this turn.")
-    data = serializers.JSONField(
-        help_text=(
-            "Structured result payload (for example units/projects/developer/inquiry + cards)."
-        )
-    )
-    meta = serializers.JSONField(
-        help_text="Public chat metadata (currently includes session_id and language)."
-    )
+    message = serializers.CharField()
+    intent = serializers.CharField()
+    data = serializers.JSONField()
+    meta = serializers.JSONField()
 
+
+# ===============================
+# DASHBOARD
+# ===============================
 
 class DashboardChatMessageSerializer(serializers.Serializer):
     id = serializers.IntegerField()
@@ -100,7 +92,7 @@ class DashboardChatSessionHistorySerializer(serializers.Serializer):
     user_id = serializers.IntegerField()
     user_full_name = serializers.CharField()
     user_email = serializers.EmailField()
-    language = serializers.CharField(allow_blank=True)
+    language = serializers.CharField()
     created_at = serializers.DateTimeField()
     updated_at = serializers.DateTimeField()
     total_messages = serializers.IntegerField()
