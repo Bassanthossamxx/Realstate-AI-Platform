@@ -194,7 +194,7 @@ class ChatbotService:
     def handle_user_message(self, *, message: str) -> dict[str, Any]:
         started_at = time.perf_counter()
 
-        self._ensure_session_language(message)
+        self._sync_session_language_from_message(message)
         self._ensure_session_title(message)
 
         ChatMessage.objects.create(
@@ -208,9 +208,25 @@ class ChatbotService:
 
         try:
             intent_payload = self._extract_intent(message)
+            forced_inquiry_followup = False
+            pending_inquiry = self._get_pending_inquiry_context()
+            if (
+                pending_inquiry is not None
+                and intent_payload.intent != "create_inquiry"
+                and self._is_inquiry_followup_intent(intent_payload.intent)
+            ):
+                merged_filters = dict(pending_inquiry.get("filters") or {})
+                merged_filters.update(intent_payload.filters or {})
+                intent_payload = IntentPayload(
+                    intent="create_inquiry",
+                    confidence=intent_payload.confidence,
+                    filters=merged_filters,
+                )
+                forced_inquiry_followup = True
             if (
                 intent_payload.intent != "change_language"
                 and intent_payload.confidence < self.LOW_CONFIDENCE_THRESHOLD
+                and not forced_inquiry_followup
             ):
                 fallback = True
                 response = self._build_low_confidence_response(intent_payload)
@@ -257,6 +273,11 @@ class ChatbotService:
                 "confidence": response["meta"].get("confidence"),
                 "result_count": response["meta"].get("result_count"),
                 "fallback": fallback,
+                "inquiry": (
+                    (response.get("data") or {}).get("inquiry")
+                    if response.get("intent") == "create_inquiry"
+                    else None
+                ),
             },
         )
 
@@ -753,27 +774,35 @@ class ChatbotService:
         phone = self._first_text(filters, ["phone", "phone_number", "mobile"]) or self._as_text(
             getattr(self.user, "phone", None)
         )
-        if not phone:
-            return {
-                "created": False,
-                "status": "missing_phone",
-            }
-
         project = self._resolve_inquiry_project(filters)
         unit = self._resolve_inquiry_unit(filters, project)
         if project is None and unit is not None:
             project = getattr(unit, "project", None)
 
-        unit_type = self._resolve_inquiry_unit_type(filters=filters, unit=unit, project=project)
-        if project is None and unit is None:
+        has_target = bool(project or unit)
+        if not phone and not has_target:
+            return {
+                "created": False,
+                "status": "missing_target_and_phone",
+            }
+        if not phone:
+            return {
+                "created": False,
+                "status": "missing_phone",
+            }
+        if not has_target:
             return {
                 "created": False,
                 "status": "missing_target",
+                "phone_masked": self._mask_phone(phone),
             }
+
+        unit_type = self._resolve_inquiry_unit_type(filters=filters, unit=unit, project=project)
         if unit_type is None:
             return {
                 "created": False,
                 "status": "missing_unit_type",
+                "phone_masked": self._mask_phone(phone),
             }
 
         inquiry = CustomerInquiry.objects.create(
@@ -808,6 +837,7 @@ class ChatbotService:
         return {
             "created": True,
             "status": "created",
+            "contact_eta_hours": 24,
             "phone_masked": self._mask_phone(phone),
             "project": self._serialize_project_brief(project) if project else None,
             "unit": self._serialize_unit_brief(unit) if unit else None,
@@ -852,6 +882,19 @@ class ChatbotService:
             if row:
                 return row
 
+        query = self._as_text(filters.get("query"))
+        if query:
+            row = qs.filter(
+                Q(title_en__icontains=query)
+                | Q(title_ar__icontains=query)
+                | Q(slug__icontains=query)
+                | Q(developer__name_en__icontains=query)
+                | Q(developer__name_ar__icontains=query)
+                | Q(developer__slug__icontains=query)
+            ).first()
+            if row:
+                return row
+
         return None
 
     def _resolve_inquiry_unit(
@@ -885,6 +928,22 @@ class ChatbotService:
                 scoped = scoped.filter(project_id=project.id)
             row = scoped.filter(
                 Q(title_en__icontains=unit_name) | Q(title_ar__icontains=unit_name)
+            ).first()
+            if row:
+                return row
+
+        query = self._as_text(filters.get("query"))
+        if query:
+            scoped = qs
+            if project is not None:
+                scoped = scoped.filter(project_id=project.id)
+            row = scoped.filter(
+                Q(title_en__icontains=query)
+                | Q(title_ar__icontains=query)
+                | Q(project__title_en__icontains=query)
+                | Q(project__title_ar__icontains=query)
+                | Q(developer__name_en__icontains=query)
+                | Q(developer__name_ar__icontains=query)
             ).first()
             if row:
                 return row
@@ -1283,7 +1342,7 @@ class ChatbotService:
         quick_reply = self._support_small_talk_response(user_message, language)
         if quick_reply:
             return quick_reply
-        return self._support_follow_up_question(language)
+        return f"{self._company_intro(language)} {self._support_follow_up_question(language)}"
 
     def _build_units_support_message(
         self,
@@ -1387,6 +1446,7 @@ class ChatbotService:
     def _build_inquiry_support_message(self, *, data: dict[str, Any], language: str) -> str:
         inquiry = data.get("inquiry") or {}
         status = inquiry.get("status")
+        phone_masked = self._as_text(inquiry.get("phone_masked"))
         if inquiry.get("created"):
             project = inquiry.get("project") or {}
             unit = inquiry.get("unit") or {}
@@ -1394,32 +1454,38 @@ class ChatbotService:
             unit_name = self._unit_name(unit, language)
             target_name = project_name if project_name and project_name != "-" else unit_name
             return (
-                f"\u062a\u0645 \u062a\u0633\u062c\u064a\u0644 \u0637\u0644\u0628\u0643 \u0628\u0646\u062c\u0627\u062d \u0639\u0644\u0649 {target_name}. \u0641\u0631\u064a\u0642 \u0627\u0644\u0645\u0628\u064a\u0639\u0627\u062a \u0647\u064a\u062a\u0648\u0627\u0635\u0644 \u0645\u0639\u0627\u0643 \u0642\u0631\u064a\u0628\u0627\u064b."
+                f"\u062a\u0645 \u062a\u0633\u062c\u064a\u0644 \u0637\u0644\u0628\u0643 \u0628\u0646\u062c\u0627\u062d \u0639\u0644\u0649 {target_name}. \u0623\u062d\u062f \u0623\u0639\u0636\u0627\u0621 \u0641\u0631\u064a\u0642\u0646\u0627 \u0647\u064a\u062a\u0648\u0627\u0635\u0644 \u0645\u0639\u0627\u0643 \u062e\u0644\u0627\u0644 24 \u0633\u0627\u0639\u0629."
                 if language == ChatSession.LANGUAGE_AR
-                else f"Your inquiry has been created successfully for {target_name}. Our sales team will contact you shortly."
+                else f"Your inquiry has been created successfully for {target_name}. One of our team members will call you within 24 hours."
+            )
+        if status == "missing_target_and_phone":
+            return (
+                "\u062a\u0645\u0627\u0645. \u0639\u0634\u0627\u0646 \u0646\u0633\u062c\u0644 \u0637\u0644\u0628 \u0627\u0633\u062a\u0641\u0633\u0627\u0631 \u0648\u064a\u062a\u0648\u0627\u0635\u0644 \u0645\u0639\u0627\u0643 \u062d\u062f \u0645\u0646 \u0641\u0631\u064a\u0642\u0646\u0627 \u062e\u0644\u0627\u0644 24 \u0633\u0627\u0639\u0629\u060c \u0627\u0628\u0639\u062a \u0627\u0633\u0645 \u0627\u0644\u0645\u0634\u0631\u0648\u0639 \u0623\u0648 \u0627\u0644\u0648\u062d\u062f\u0629 \u0648\u0631\u0642\u0645 \u0647\u0627\u062a\u0641\u0643."
+                if language == ChatSession.LANGUAGE_AR
+                else "Sure. To create the inquiry and have one of our team call you within 24 hours, please share the project or unit name and your phone number."
             )
         if status == "missing_phone":
             return (
-                "\u0639\u0634\u0627\u0646 \u0623\u0633\u062c\u0644 \u0644\u0643 \u0637\u0644\u0628 \u062a\u0648\u0627\u0635\u0644\u060c \u0627\u0628\u0639\u062a\u0644\u064a \u0631\u0642\u0645 \u0627\u0644\u0647\u0627\u062a\u0641."
+                "\u0639\u0634\u0627\u0646 \u0623\u0633\u062c\u0644 \u0637\u0644\u0628 \u0627\u0644\u0627\u0633\u062a\u0641\u0633\u0627\u0631 \u0648\u064a\u062a\u0648\u0627\u0635\u0644 \u0645\u0639\u0627\u0643 \u062d\u062f \u0645\u0646 \u0641\u0631\u064a\u0642\u0646\u0627 \u062e\u0644\u0627\u0644 24 \u0633\u0627\u0639\u0629\u060c \u0627\u0628\u0639\u062a \u0631\u0642\u0645 \u0647\u0627\u062a\u0641\u0643 \u0648\u0627\u0633\u0645 \u0627\u0644\u0645\u0634\u0631\u0648\u0639 \u0623\u0648 \u0627\u0644\u0648\u062d\u062f\u0629."
                 if language == ChatSession.LANGUAGE_AR
-                else "To create your inquiry, please share your phone number."
+                else "To create the inquiry and get a call from our team within 24 hours, please share your phone number and the project or unit name."
             )
         if status == "missing_target":
             return (
-                "\u0645\u0645\u062a\u0627\u0632\u060c \u062d\u062f\u062f \u0627\u0633\u0645 \u0627\u0644\u0645\u0634\u0631\u0648\u0639 \u0623\u0648 \u0627\u0644\u0648\u062d\u062f\u0629 \u0627\u0644\u0644\u064a \u0645\u0647\u062a\u0645 \u0628\u0647\u0627 \u0648\u0623\u0646\u0627 \u0623\u0633\u062c\u0644 \u0644\u0643 \u0627\u0644\u0637\u0644\u0628."
+                f"\u062a\u0645\u0627\u0645. \u0631\u0642\u0645 \u0627\u0644\u0647\u0627\u062a\u0641 \u0627\u0644\u0645\u0633\u062c\u0644 {phone_masked or '-'} \u0648\u0627\u0635\u0644. \u0641\u0636\u0644\u0627\u064b \u0627\u0628\u0639\u062a \u0627\u0633\u0645 \u0627\u0644\u0645\u0634\u0631\u0648\u0639 \u0623\u0648 \u0627\u0644\u0648\u062d\u062f\u0629 \u0639\u0634\u0627\u0646 \u0646\u0643\u0645\u0644 \u0627\u0644\u0627\u0633\u062a\u0641\u0633\u0627\u0631\u060c \u0648\u0641\u0631\u064a\u0642\u0646\u0627 \u0647\u064a\u062a\u0648\u0627\u0635\u0644 \u0645\u0639\u0627\u0643 \u062e\u0644\u0627\u0644 24 \u0633\u0627\u0639\u0629."
                 if language == ChatSession.LANGUAGE_AR
-                else "Great, please tell me the project or unit you are interested in and I will create the inquiry."
+                else f"Great. I have your phone ({phone_masked or '-'}) already. Please share the project or unit name to complete the inquiry, and one of our team will call you within 24 hours."
             )
         if status == "missing_unit_type":
             return (
-                "\u0644\u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u0637\u0644\u0628 \u0628\u062f\u0642\u0629\u060c \u0627\u0628\u0639\u062a\u0644\u064a \u0646\u0648\u0639 \u0627\u0644\u0648\u062d\u062f\u0629 (\u0634\u0642\u0629\u060c \u0641\u064a\u0644\u0627...)"
+                "\u0644\u0625\u0643\u0645\u0627\u0644 \u0627\u0644\u0627\u0633\u062a\u0641\u0633\u0627\u0631\u060c \u0627\u0628\u0639\u062a \u0646\u0648\u0639 \u0627\u0644\u0648\u062d\u062f\u0629 (\u0634\u0642\u0629\u060c \u0641\u064a\u0644\u0627...) \u0648\u0641\u0631\u064a\u0642\u0646\u0627 \u0647\u064a\u062a\u0648\u0627\u0635\u0644 \u0645\u0639\u0627\u0643 \u062e\u0644\u0627\u0644 24 \u0633\u0627\u0639\u0629."
                 if language == ChatSession.LANGUAGE_AR
-                else "To complete the inquiry, please share the unit type (apartment, villa, etc.)."
+                else "To complete the inquiry, please share the unit type (apartment, villa, etc.), and our team will call you within 24 hours."
             )
         return (
-            "\u0642\u062f\u0631\u0646\u0627 \u0646\u0633\u062c\u0644 \u0637\u0644\u0628\u0643\u060c \u0641\u0642\u0637 \u0627\u0628\u0639\u062a \u0627\u0644\u0628\u064a\u0627\u0646\u0627\u062a \u0628\u0634\u0643\u0644 \u0623\u0648\u0636\u062d."
+            "\u0642\u062f\u0631\u0646\u0627 \u0646\u0633\u062c\u0644 \u0637\u0644\u0628 \u0627\u0644\u0627\u0633\u062a\u0641\u0633\u0627\u0631\u060c \u0627\u0644\u0631\u062c\u0627\u0621 \u0627\u0628\u0639\u062a \u0627\u0633\u0645 \u0627\u0644\u0645\u0634\u0631\u0648\u0639/\u0627\u0644\u0648\u062d\u062f\u0629 \u0648\u0631\u0642\u0645 \u0627\u0644\u0647\u0627\u062a\u0641."
             if language == ChatSession.LANGUAGE_AR
-            else "I can help create the inquiry; please share the details a bit more clearly."
+            else "I can create the inquiry. Please share the project/unit name and your phone number."
         )
 
     def _support_small_talk_response(self, user_message: str, language: str) -> str:
@@ -1444,9 +1510,9 @@ class ChatbotService:
 
         if any(token in normalized for token in greeting_tokens_en + greeting_tokens_ar):
             return (
-                "\u0623\u0647\u0644\u0627 \u0628\u064a\u0643. \u0623\u0646\u0627 \u0645\u0639\u0627\u0643 \u0643\u062f\u0639\u0645 \u0639\u0642\u0627\u0631\u064a. \u0642\u0648\u0644\u064a \u0627\u0644\u0645\u062f\u064a\u0646\u0629 \u0648\u0627\u0644\u0645\u064a\u0632\u0627\u0646\u064a\u0629 \u0648\u0623\u0646\u0627 \u0647\u0631\u0634\u062d \u0644\u0643 \u0627\u0644\u0623\u0641\u0636\u0644."
+                f"\u0623\u0647\u0644\u0627 \u0628\u064a\u0643. {self._company_intro(language)} {self._support_follow_up_question(language)}"
                 if language == ChatSession.LANGUAGE_AR
-                else "Hello, I am your real-estate support assistant. Tell me your city and budget, and I will recommend the best options."
+                else f"Hello. {self._company_intro(language)} {self._support_follow_up_question(language)}"
             )
         if any(token in normalized for token in thanks_tokens_en + thanks_tokens_ar):
             return (
@@ -1455,6 +1521,11 @@ class ChatbotService:
                 else "You are welcome. Share your budget and I will prepare a more accurate shortlist."
             )
         return ""
+
+    def _company_intro(self, language: str) -> str:
+        if language == ChatSession.LANGUAGE_AR:
+            return self.COMPANY_OVERVIEW_AR
+        return self.COMPANY_OVERVIEW_EN
 
     def _support_follow_up_question(self, language: str) -> str:
         return (
@@ -1696,16 +1767,59 @@ class ChatbotService:
                 continue
             context.append({"role": row.role, "content": text[:600]})
         return context
+
+    def _is_inquiry_followup_intent(self, intent: str) -> bool:
+        return intent in {
+            "general_question",
+            "project_details",
+            "unit_details",
+            "developer_details",
+            "search_units",
+        }
+
+    def _get_pending_inquiry_context(self) -> dict[str, Any] | None:
+        row = (
+            self.session.messages.filter(
+                role=ChatMessage.ROLE_ASSISTANT,
+                intent="create_inquiry",
+            )
+            .order_by("-created_at")
+            .first()
+        )
+        if row is None:
+            return None
+
+        inquiry_meta = (row.metadata or {}).get("inquiry") or {}
+        if inquiry_meta.get("created"):
+            return None
+
+        status = self._as_text(inquiry_meta.get("status"), lower=True)
+        pending_statuses = {
+            "missing_target",
+            "missing_phone",
+            "missing_target_and_phone",
+            "missing_unit_type",
+        }
+        if status not in pending_statuses:
+            return None
+
+        return {
+            "status": status,
+            "filters": dict(row.filters or {}),
+        }
+
     def _build_low_confidence_response(self, payload: IntentPayload) -> dict[str, Any]:
         language = self.session.language or ChatSession.LANGUAGE_EN
         if language == ChatSession.LANGUAGE_AR:
             default_text = (
                 "\u0645\u0645\u0643\u0646 \u062a\u0648\u0636\u062d \u0637\u0644\u0628\u0643 \u0623\u0643\u062b\u0631\u061f "
-                "\u0645\u062b\u0627\u0644: \u0634\u0642\u0629 \u0641\u064a \u0627\u0644\u0642\u0627\u0647\u0631\u0629 \u0628\u0645\u064a\u0632\u0627\u0646\u064a\u0629 5 \u0645\u0644\u064a\u0648\u0646."
+                "\u0645\u062b\u0627\u0644: \u0634\u0642\u0629 \u0641\u064a \u0627\u0644\u0642\u0627\u0647\u0631\u0629 \u0628\u0645\u064a\u0632\u0627\u0646\u064a\u0629 5 \u0645\u0644\u064a\u0648\u0646. "
+                f"{self._support_follow_up_question(language)}"
             )
         else:
             default_text = (
-                "Please clarify your request. Example: apartment in Cairo with a budget of 5 million."
+                "Please clarify your request. Example: apartment in Cairo with a budget of 5 million. "
+                f"{self._support_follow_up_question(language)}"
             )
 
         message = payload.clarification_question or default_text
@@ -1770,10 +1884,12 @@ class ChatbotService:
             },
         }
 
-    def _ensure_session_language(self, message: str) -> None:
-        if self.session.language:
+    def _sync_session_language_from_message(self, message: str) -> None:
+        current = self.session.language or ChatSession.LANGUAGE_EN
+        detected = self._detect_language_with_fallback(message, current)
+        if self.session.language == detected:
             return
-        self.session.language = self._detect_language(message)
+        self.session.language = detected
         self.session.save(update_fields=["language", "updated_at"])
 
     def _ensure_session_title(self, message: str) -> None:
@@ -1788,6 +1904,20 @@ class ChatbotService:
         if re.search(r"[\u0600-\u06FF]", text or ""):
             return ChatSession.LANGUAGE_AR
         return ChatSession.LANGUAGE_EN
+
+    def _detect_language_with_fallback(self, text: str, fallback: str) -> str:
+        source = text or ""
+        has_arabic = bool(re.search(r"[\u0600-\u06FF]", source))
+        has_latin = bool(re.search(r"[A-Za-z]", source))
+        if has_arabic and not has_latin:
+            return ChatSession.LANGUAGE_AR
+        if has_latin and not has_arabic:
+            return ChatSession.LANGUAGE_EN
+        if has_arabic:
+            return ChatSession.LANGUAGE_AR
+        if has_latin:
+            return ChatSession.LANGUAGE_EN
+        return fallback or ChatSession.LANGUAGE_EN
 
     def _normalize_language(self, value: Any) -> str | None:
         text = self._as_text(value, lower=True)

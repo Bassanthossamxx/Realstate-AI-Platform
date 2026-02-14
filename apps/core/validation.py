@@ -43,9 +43,8 @@ def validate_english_text(value: str) -> None:
 def validate_arabic_text(value: str) -> None:
     """Validates that text is Arabic-script oriented.
 
-    - Allows punctuation/markdown symbols.
+    - Allows punctuation/markdown symbols, numbers, and English letters.
     - Ensures it contains at least one Arabic letter.
-    - Rejects presence of Latin letters.
     """
     if _is_blank(value):
         return
@@ -53,12 +52,8 @@ def validate_arabic_text(value: str) -> None:
     if not isinstance(value, str):
         raise ValidationError(_("Value must be a string."))
 
-    if _LATIN_LETTER_RE.search(value):
-        raise ValidationError(_("Please enter Arabic text (no Latin letters)."))
-
     if not _ARABIC_LETTER_RE.search(value):
         raise ValidationError(_("Please enter Arabic text (must include Arabic letters)."))
-
 
 _PHONE_STR_RE = re.compile(r"^\+?\d{7,20}$")
 

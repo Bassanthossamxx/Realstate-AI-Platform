@@ -49,8 +49,22 @@ class EventLogSerializer(serializers.ModelSerializer):
 
 
 class ChatRequestSerializer(serializers.Serializer):
-    message = serializers.CharField(max_length=4000)
-    session_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+    message = serializers.CharField(
+        max_length=4000,
+        help_text=(
+            "User message text in Arabic or English. "
+            "Chatbot auto-detects language per message."
+        ),
+    )
+    session_id = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        min_value=1,
+        help_text=(
+            "Optional existing chat session ID. "
+            "If omitted, backend creates a new session."
+        ),
+    )
 
     def validate_message(self, value: str) -> str:
         cleaned = value.strip()
@@ -60,10 +74,16 @@ class ChatRequestSerializer(serializers.Serializer):
 
 
 class ChatResponseSerializer(serializers.Serializer):
-    message = serializers.CharField()
-    intent = serializers.CharField()
-    data = serializers.JSONField()
-    meta = serializers.JSONField()
+    message = serializers.CharField(help_text="Natural-language assistant reply.")
+    intent = serializers.CharField(help_text="Resolved chatbot intent for this turn.")
+    data = serializers.JSONField(
+        help_text=(
+            "Structured result payload (for example units/projects/developer/inquiry + cards)."
+        )
+    )
+    meta = serializers.JSONField(
+        help_text="Public chat metadata (currently includes session_id and language)."
+    )
 
 
 class DashboardChatMessageSerializer(serializers.Serializer):

@@ -6,7 +6,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiExample, OpenApiParameter, OpenApiResponse, extend_schema
 
 from apps.core.choices import EntityType, EventType, ProjectStatus, UnitStatus, UserRoles
 from apps.core.permissions import IsStaffOrHigher
@@ -234,6 +234,14 @@ class DashboardCustomerChatHistoryView(APIView):
     @extend_schema(
         tags=["Dashboard - Customer"],
         summary="List customer chatbot history (staff+)",
+        description=(
+            "Returns customer chatbot sessions with nested messages for dashboard review.\n\n"
+            "Frontend usage notes:\n"
+            "- Use `sessions_limit` to paginate by session count.\n"
+            "- Use `messages_limit` to cap messages returned per session.\n"
+            "- Use `user_id` or `session_id` to drill down to one customer/session.\n"
+            "- Message roles are normalized as `customer` / `ai` for UI display."
+        ),
         parameters=[
             OpenApiParameter(name="user_id", type=int, location=OpenApiParameter.QUERY),
             OpenApiParameter(name="session_id", type=int, location=OpenApiParameter.QUERY),
@@ -242,7 +250,49 @@ class DashboardCustomerChatHistoryView(APIView):
             OpenApiParameter(name="from", type=str, location=OpenApiParameter.QUERY),
             OpenApiParameter(name="to", type=str, location=OpenApiParameter.QUERY),
         ],
-        responses=DashboardChatSessionHistorySerializer(many=True),
+        responses={
+            200: OpenApiResponse(
+                response=DashboardChatSessionHistorySerializer(many=True),
+                description="List of chat sessions, each with user info and recent messages.",
+                examples=[
+                    OpenApiExample(
+                        "Chat History Response",
+                        value=[
+                            {
+                                "session_id": 14,
+                                "user_id": 3,
+                                "user_full_name": "testcustomer",
+                                "user_email": "demo1@test.com",
+                                "language": "en",
+                                "created_at": "2026-02-14T18:00:00Z",
+                                "updated_at": "2026-02-14T18:10:00Z",
+                                "total_messages": 12,
+                                "returned_messages": 10,
+                                "messages": [
+                                    {
+                                        "id": 100,
+                                        "role": "customer",
+                                        "original_role": "user",
+                                        "content": "need human help",
+                                        "intent": None,
+                                        "created_at": "2026-02-14T18:01:00Z",
+                                    },
+                                    {
+                                        "id": 101,
+                                        "role": "ai",
+                                        "original_role": "assistant",
+                                        "content": "Sure. To create the inquiry ...",
+                                        "intent": "create_inquiry",
+                                        "created_at": "2026-02-14T18:01:02Z",
+                                    },
+                                ],
+                            }
+                        ],
+                        response_only=True,
+                    )
+                ],
+            )
+        },
     )
     def get(self, request):
         user_id = request.query_params.get("user_id")
