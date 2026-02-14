@@ -79,3 +79,68 @@ class CustomerRecommendationSnapshot(models.Model):
 
     def __str__(self) -> str:
         return f"Recommendation snapshot for user {self.user_id}"
+
+
+class ChatSession(models.Model):
+    LANGUAGE_EN = "en"
+    LANGUAGE_AR = "ar"
+    LANGUAGE_CHOICES = [
+        (LANGUAGE_EN, "English"),
+        (LANGUAGE_AR, "Arabic"),
+    ]
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="chat_sessions",
+    )
+    language = models.CharField(max_length=2, choices=LANGUAGE_CHOICES, blank=True)
+    title = models.CharField(max_length=255, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+        indexes = [
+            models.Index(fields=["user", "updated_at"]),
+            models.Index(fields=["user", "created_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"Chat session {self.id} for user {self.user_id}"
+
+
+class ChatMessage(models.Model):
+    ROLE_USER = "user"
+    ROLE_ASSISTANT = "assistant"
+    ROLE_SYSTEM = "system"
+    ROLE_CHOICES = [
+        (ROLE_USER, "User"),
+        (ROLE_ASSISTANT, "Assistant"),
+        (ROLE_SYSTEM, "System"),
+    ]
+
+    session = models.ForeignKey(
+        ChatSession,
+        on_delete=models.CASCADE,
+        related_name="messages",
+    )
+    role = models.CharField(max_length=20, choices=ROLE_CHOICES)
+    content = models.TextField()
+    intent = models.CharField(max_length=50, blank=True)
+    filters = models.JSONField(blank=True, null=True)
+    metadata = models.JSONField(blank=True, null=True)
+    latency_ms = models.PositiveIntegerField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        indexes = [
+            models.Index(fields=["session", "created_at"]),
+            models.Index(fields=["role", "created_at"]),
+            models.Index(fields=["intent", "created_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.role} message {self.id} in session {self.session_id}"

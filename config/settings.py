@@ -17,6 +17,10 @@ CORS_ALLOW_ALL_ORIGINS = os.getenv(
 CORS_ALLOW_CREDENTIALS = True
 ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', '*').split(',')
 
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o")
+OPENAI_TIMEOUT_SECONDS = int(os.getenv("OPENAI_TIMEOUT_SECONDS", "12"))
+
 
 # Application definition
 

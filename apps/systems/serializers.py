@@ -46,3 +46,43 @@ class EventLogSerializer(serializers.ModelSerializer):
             "metadata",
             "created_at",
         ]
+
+
+class ChatRequestSerializer(serializers.Serializer):
+    message = serializers.CharField(max_length=4000)
+    session_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+
+    def validate_message(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Message is required.")
+        return cleaned
+
+
+class ChatResponseSerializer(serializers.Serializer):
+    message = serializers.CharField()
+    intent = serializers.CharField()
+    data = serializers.JSONField()
+    meta = serializers.JSONField()
+
+
+class DashboardChatMessageSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    role = serializers.ChoiceField(choices=["customer", "ai"])
+    original_role = serializers.CharField()
+    content = serializers.CharField()
+    intent = serializers.CharField(allow_blank=True, allow_null=True)
+    created_at = serializers.DateTimeField()
+
+
+class DashboardChatSessionHistorySerializer(serializers.Serializer):
+    session_id = serializers.IntegerField()
+    user_id = serializers.IntegerField()
+    user_full_name = serializers.CharField()
+    user_email = serializers.EmailField()
+    language = serializers.CharField(allow_blank=True)
+    created_at = serializers.DateTimeField()
+    updated_at = serializers.DateTimeField()
+    total_messages = serializers.IntegerField()
+    returned_messages = serializers.IntegerField()
+    messages = DashboardChatMessageSerializer(many=True)

@@ -1,7 +1,13 @@
 from django.contrib import admin
 from django.utils import timezone
 
-from .models import CustomerRecommendationSnapshot, EventLog, SearchHistory
+from .models import (
+    ChatMessage,
+    ChatSession,
+    CustomerRecommendationSnapshot,
+    EventLog,
+    SearchHistory,
+)
 from .recommendations import refresh_customer_recommendation_snapshot
 
 
@@ -83,3 +89,19 @@ class CustomerRecommendationSnapshotAdmin(admin.ModelAdmin):
             if refreshed_snapshot is not None:
                 refreshed += 1
         self.message_user(request, f"Refreshed {refreshed} snapshot(s).")
+
+
+@admin.register(ChatSession)
+class ChatSessionAdmin(admin.ModelAdmin):
+    list_display = ("id", "user", "language", "is_active", "created_at", "updated_at")
+    list_filter = ("language", "is_active", "created_at", "updated_at")
+    search_fields = ("user__email", "user__full_name", "title")
+    list_select_related = ("user",)
+
+
+@admin.register(ChatMessage)
+class ChatMessageAdmin(admin.ModelAdmin):
+    list_display = ("id", "session", "role", "intent", "latency_ms", "created_at")
+    list_filter = ("role", "intent", "created_at")
+    search_fields = ("session__user__email", "content")
+    list_select_related = ("session", "session__user")

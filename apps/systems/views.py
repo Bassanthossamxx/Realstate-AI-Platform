@@ -1,4 +1,6 @@
-from django.db.models import Q
+from collections import defaultdict
+
+from django.db.models import Count, Q
 from django.utils import timezone
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -12,8 +14,9 @@ from apps.projects.models import Project
 from apps.projects.serializers import ProjectListSerializer
 from apps.units.models import Unit
 from apps.units.serializers import UnitListSerializer
-from .models import EventLog, SearchHistory
+from .models import ChatMessage, ChatSession, EventLog, SearchHistory
 from .serializers import (
+    DashboardChatSessionHistorySerializer,
     SearchQuerySerializer,
     SearchResponseSerializer,
     SearchHistorySerializer,
@@ -223,3 +226,115 @@ class DashboardCustomerEventsView(APIView):
         rows = list(qs.order_by("-created_at")[:limit])
         serializer = EventLogSerializer(rows, many=True)
         return Response(serializer.data)
+
+
+class DashboardCustomerChatHistoryView(APIView):
+    permission_classes = [IsStaffOrHigher]
+
+    @extend_schema(
+        tags=["Dashboard - Customer"],
+        summary="List customer chatbot history (staff+)",
+        parameters=[
+            OpenApiParameter(name="user_id", type=int, location=OpenApiParameter.QUERY),
+            OpenApiParameter(name="session_id", type=int, location=OpenApiParameter.QUERY),
+            OpenApiParameter(name="sessions_limit", type=int, location=OpenApiParameter.QUERY),
+            OpenApiParameter(name="messages_limit", type=int, location=OpenApiParameter.QUERY),
+            OpenApiParameter(name="from", type=str, location=OpenApiParameter.QUERY),
+            OpenApiParameter(name="to", type=str, location=OpenApiParameter.QUERY),
+        ],
+        responses=DashboardChatSessionHistorySerializer(many=True),
+    )
+    def get(self, request):
+        user_id = request.query_params.get("user_id")
+        session_id = request.query_params.get("session_id")
+        from_date = request.query_params.get("from")
+        to_date = request.query_params.get("to")
+
+        sessions_limit = self._safe_limit(
+            request.query_params.get("sessions_limit"),
+            default=20,
+            max_value=100,
+        )
+        messages_limit = self._safe_limit(
+            request.query_params.get("messages_limit"),
+            default=100,
+            max_value=500,
+        )
+
+        sessions_qs = (
+            ChatSession.objects.select_related("user")
+            .annotate(total_messages=Count("messages"))
+            .order_by("-updated_at")
+        )
+        if user_id:
+            sessions_qs = sessions_qs.filter(user_id=user_id)
+        if session_id:
+            sessions_qs = sessions_qs.filter(id=session_id)
+        if from_date:
+            try:
+                sessions_qs = sessions_qs.filter(created_at__gte=timezone.datetime.fromisoformat(from_date))
+            except ValueError:
+                pass
+        if to_date:
+            try:
+                sessions_qs = sessions_qs.filter(created_at__lte=timezone.datetime.fromisoformat(to_date))
+            except ValueError:
+                pass
+
+        sessions = list(sessions_qs[:sessions_limit])
+        if not sessions:
+            return Response([])
+
+        session_ids = [session.id for session in sessions]
+        messages_qs = (
+            ChatMessage.objects.filter(session_id__in=session_ids)
+            .only("id", "session_id", "role", "content", "intent", "created_at")
+            .order_by("session_id", "-created_at")
+        )
+
+        messages_by_session: dict[int, list[ChatMessage]] = defaultdict(list)
+        for message in messages_qs:
+            bucket = messages_by_session[message.session_id]
+            if len(bucket) >= messages_limit:
+                continue
+            bucket.append(message)
+
+        payload = []
+        for session in sessions:
+            rows = list(reversed(messages_by_session.get(session.id, [])))
+            messages = [
+                {
+                    "id": row.id,
+                    "role": "customer" if row.role == ChatMessage.ROLE_USER else "ai",
+                    "original_role": row.role,
+                    "content": row.content,
+                    "intent": row.intent,
+                    "created_at": row.created_at,
+                }
+                for row in rows
+            ]
+            payload.append(
+                {
+                    "session_id": session.id,
+                    "user_id": session.user_id,
+                    "user_full_name": session.user.full_name,
+                    "user_email": session.user.email,
+                    "language": session.language,
+                    "created_at": session.created_at,
+                    "updated_at": session.updated_at,
+                    "total_messages": session.total_messages,
+                    "returned_messages": len(messages),
+                    "messages": messages,
+                }
+            )
+
+        serializer = DashboardChatSessionHistorySerializer(payload, many=True)
+        return Response(serializer.data)
+
+    @staticmethod
+    def _safe_limit(value, *, default: int, max_value: int) -> int:
+        try:
+            parsed = int(value) if value is not None else default
+        except (TypeError, ValueError):
+            parsed = default
+        return min(max_value, max(1, parsed))
