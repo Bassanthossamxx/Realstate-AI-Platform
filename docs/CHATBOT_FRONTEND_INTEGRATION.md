@@ -28,6 +28,8 @@ Fields:
 - `message` (required): user message text.
 - `session_id` (optional): pass an existing session to keep context. If omitted, the backend creates a new session.
 
+**Note on search queries**: The backend uses fuzzy matching for better search results. Typos and variations in Arabic/English are automatically handled (e.g., "Cairo" vs "Cario", "دبي" vs "دبى").
+
 ### Response
 
 ```json
@@ -72,22 +74,109 @@ Important:
 ### Intent data shapes
 
 Depending on `intent`, `data` includes:
-- `search_units`: `{ "units": [ { id, title_en, title_ar, price, project_name_en, project_name_ar } ] }`
-- `unit_details`: `{ "unit": { id, title_en, title_ar, price } }`
-- `project_details`: `{ "project": { id, title_en, title_ar, starting_price } }` or `{ "projects": [ ... ] }`
-- `developer_details`: `{ "developer": { id, name_en, name_ar } }`
-- `recommend_units`: `{ "units": [ ... ] }` (personalized using recommendations + event history)
-- `compare_units`: `{ "left": { ... }, "right": { ... } }`
-- `create_inquiry`: `{ "inquiry": { "created": true|false, "status": "created|missing_phone|missing_target|missing_target_and_phone|missing_unit_type" } }`
 
-When no exact results are found, backend may include suggestions:
-- `suggested_projects`: list of fallback projects
-- `suggested_units`: list of fallback units
+**search_units / recommend_units**:
+```json
+{
+  "units": [
+    {
+      "id": 38,
+      "title_en": "Unit 38",
+      "title_ar": "وحدة 38",
+      "price": "3535680.00",
+      "project_name_en": "cairo here",
+      "project_name_ar": "هنا القاهره",
+      "country_name_en": "Egypt",
+      "country_name_ar": "مصر",
+      "city_name_en": "Cairo",
+      "city_name_ar": "القاهرة",
+      "unit_type_en": "Apartment",
+      "unit_type_ar": "شقة"
+    }
+  ]
+}
+```
+
+**unit_details**:
+```json
+{
+  "unit": {
+    "id": 38,
+    "title_en": "Unit 38",
+    "title_ar": "وحدة 38",
+    "price": "3535680.00",
+    "description_en": "...",
+    "description_ar": "...",
+    "area_sqm": 120.5,
+    "bedrooms": 2,
+    "bathrooms": 2,
+    "project_name_en": "cairo here",
+    "project_name_ar": "هنا القاهره",
+    "country_name_en": "Egypt",
+    "country_name_ar": "مصر",
+    "city_name_en": "Cairo",
+    "city_name_ar": "القاهرة",
+    "unit_type_en": "Apartment",
+    "unit_type_ar": "شقة",
+    "features": [
+      { "id": 1, "name_en": "Pool", "name_ar": "مسبح" }
+    ]
+  }
+}
+```
+
+**project_details**:
+```json
+{
+  "project": {
+    "id": 1,
+    "title_en": "cairo here",
+    "title_ar": "هنا القاهره",
+    "slug": "cairo-here",
+    "country_name_en": "Egypt",
+    "country_name_ar": "مصر",
+    "city_name_en": "Cairo",
+    "city_name_ar": "القاهرة",
+    "starting_price": "2500000.00",
+    "developer_name_en": "ABC Developments",
+    "developer_name_ar": "شركة ABC للتطوير"
+  }
+}
+```
+Or `{ "projects": [ ... ] }` when multiple projects match.
+
+**developer_details**: `{ "developer": { id, name_en, name_ar } }`
+
+**compare_units**: `{ "left": { ... }, "right": { ... } }` (uses unit serialization)
+
+**create_inquiry**: `{ "inquiry": { "created": true|false, "status": "created|missing_phone|missing_target|missing_target_and_phone|missing_unit_type" } }`
+
+**Fallback suggestions**:
+When no exact results are found, backend may include:
+- `suggested_projects`: list of fallback projects (same structure as project_details)
+- `suggested_units`: list of fallback units (same structure as search_units)
+
+These should be presented to the user as "You might also like..." or similar.
 
 Personalization signals used by the chatbot:
 - recent search history
 - event tracking (views, favorites, inquiries)
 - recommendation snapshot
+
+### Budget search behavior
+
+When a user mentions a budget (e.g., "3 million"), the backend interprets this as a **flexible range** (±20%):
+- Budget 3M → searches for units between 2.4M and 3.6M
+- Units within this range are presented as **good matches**, not compromises
+
+If the user explicitly says "under X" or "max X", it's treated as a hard maximum cap.
+
+The response `message` will frame budget matches positively (e.g., "Here are great options within your budget" in Arabic or English).
+
+**Display tips**:
+- Show units sorted by price (ascending) as returned by the backend
+- Highlight units closest to the stated budget
+- Use the localized fields (`title_ar`, `city_name_ar`, etc.) based on `meta.language`
 
 ### Low-confidence behavior
 
