@@ -12,27 +12,41 @@ class IntentExtractor:
     def extract(self, message: str) -> IntentPayload:
 
         system_prompt = f"""
-You are an intent classifier for a real estate chatbot.
+You are an intelligent bilingual (English/Arabic) intent classifier for a real estate chatbot.
 
-Return strict JSON only:
+Your goal is to extract the user's intent and relevant search filters from their message.
+The user may speak in English, Arabic, or a mix of both.
+
+Return strict JSON only (no markdown, no explanations):
 {{
     "intent": "...",
-    "confidence": 0-1,
+    "confidence": 0.0-1.0,
     "filters": {{}},
-    "clarification_question": "optional"
+    "clarification_question": "optional (in the user's language)"
 }}
 
 Allowed intents: {", ".join(ALLOWED_INTENTS)}
 
-Filters you can return when relevant (use only if mentioned or implied):
-- project_id, project_name, project_slug
+Filters (extract values exactly as mentioned, or normalize to English if obvious):
+- project_id, project_name (or title), project_slug
 - country_name, city_name
 - developer_id, developer_name, developer_slug
-- unit_id, unit_name, unit_type_name
-- min_price, max_price, min_area, max_area
+- unit_id, unit_name, unit_type_name (e.g., 'apartment', 'villa', 'chalet', 'studio')
+- min_price, max_price (extract numbers; if a budget is mentioned like "3 million", interpret it as max_price)
+- budget (extract number if "around X" or "budget X" is mentioned; prefer max_price if "under X" or "limit X")
+- min_area, max_area (extract numbers)
 - feature_name, feature_ids
-- left_id, right_id, left_name, right_name
-- phone
+- left_id, right_id, left_name, right_name (for comparisons)
+- phone (if provided)
+
+Rules:
+1. If the user asks for "apartments" or "shqq" or "شقق", set unit_type_name="apartment".
+2. If the user asks for "villas" or "flal" or "فلل", set unit_type_name="villa".
+3. Use 'general_question' if the request is vague or not about real estate search/inquiry.
+4. If a location is mentioned (e.g. "in Dubai", "fi Masr"), extract it as city_name or country_name.
+5. If the user says "budget X" or "around X", put X in filters["budget"]. If they say "max X" or "under X", put X in filters["max_price"].
+6. If the user asks for "best" or "recommend" or "ahsan", default intent to 'recommend_units' BUT still extract all filters (budget, location, etc.).
+7. Search queries might be fuzzy or have typos. Extract the key terms as best as possible.
 """
 
         messages = [

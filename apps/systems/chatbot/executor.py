@@ -44,6 +44,13 @@ class IntentExecutor:
             return {"developer": developer}, {"result_count": 1 if developer else 0}
 
         if intent == "recommend_units":
+            # If user has filters like budget/location, treat it as search first, then supplement with recommendations
+            if filters.get("budget") or filters.get("max_price") or filters.get("project_name") or filters.get("city_name"):
+                units = self._search_units(filters, message)
+                if units:
+                    # Return search results but label intent as recommendation if needed by frontend
+                    return {"units": units}, {"result_count": len(units)}
+            
             units = self._recommend_units()
             return {"units": units}, {"result_count": len(units)}
 
@@ -58,34 +65,46 @@ class IntentExecutor:
         return {}, {"result_count": 0}
 
     # ============================================
-    # SEARCH LOGIC (Replace with your real logic)
+    # SEARCH LOGIC (Fuzzy & Exact)
     # ============================================
 
+    def _fuzzy_q(self, field: str, value: str) -> Q:
+        """
+        Returns a Q object matching value against field using both
+        icontains (exact substring) and trigram_similar (fuzzy).
+        Requires pg_trgm extension on PostgreSQL.
+        """
+        if not value:
+            return Q()
+        return Q(**{f"{field}__icontains": value}) | Q(**{f"{field}__trigram_similar": value})
+
     def _search_units(self, filters, message: str):
-        qs = (
-            Unit.objects.select_related("project", "project__country", "project__city", "developer", "unit_type")
-            .filter(status=UnitStatus.APPROVED, is_active=True)
-        )
+        qs = Unit.objects.select_related(
+            "project", "project__country", "project__city", "developer", "unit_type"
+        ).filter(status=UnitStatus.APPROVED, is_active=True)
+
+        # Default ordering is by price ascending
+        qs = qs.order_by("original_price")
 
         city = self._as_text(filters.get("city_name"))
         if city:
             qs = qs.filter(
-                Q(project__city__name_en__icontains=city)
-                | Q(project__city__name_ar__icontains=city)
+                self._fuzzy_q("project__city__name_en", city)
+                | self._fuzzy_q("project__city__name_ar", city)
             )
 
         country = self._as_text(filters.get("country_name"))
         if country:
             qs = qs.filter(
-                Q(project__country__name_en__icontains=country)
-                | Q(project__country__name_ar__icontains=country)
+                self._fuzzy_q("project__country__name_en", country)
+                | self._fuzzy_q("project__country__name_ar", country)
             )
 
         project_name = self._as_text(filters.get("project_name"))
         if project_name:
             qs = qs.filter(
-                Q(project__title_en__icontains=project_name)
-                | Q(project__title_ar__icontains=project_name)
+                self._fuzzy_q("project__title_en", project_name)
+                | self._fuzzy_q("project__title_ar", project_name)
                 | Q(project__slug__icontains=project_name)
             )
 
@@ -96,8 +115,8 @@ class IntentExecutor:
         developer_name = self._as_text(filters.get("developer_name"))
         if developer_name:
             qs = qs.filter(
-                Q(developer__name_en__icontains=developer_name)
-                | Q(developer__name_ar__icontains=developer_name)
+                self._fuzzy_q("developer__name_en", developer_name)
+                | self._fuzzy_q("developer__name_ar", developer_name)
                 | Q(developer__slug__icontains=developer_name)
             )
 
@@ -108,26 +127,15 @@ class IntentExecutor:
         feature_name = self._as_text(filters.get("feature_name"))
         if feature_name:
             qs = qs.filter(
-                Q(features__name_en__icontains=feature_name)
-                | Q(features__name_ar__icontains=feature_name)
+                self._fuzzy_q("features__name_en", feature_name)
+                | self._fuzzy_q("features__name_ar", feature_name)
             )
 
         unit_type_name = self._as_text(filters.get("unit_type_name"))
         if unit_type_name:
             qs = qs.filter(
-                Q(unit_type__name_en__icontains=unit_type_name)
-                | Q(unit_type__name_ar__icontains=unit_type_name)
-            )
-
-        feature_ids = self._safe_int_list(filters.get("feature_ids"))
-        if feature_ids:
-            qs = qs.filter(features__id__in=feature_ids)
-
-        feature_name = self._as_text(filters.get("feature_name"))
-        if feature_name:
-            qs = qs.filter(
-                Q(features__name_en__icontains=feature_name)
-                | Q(features__name_ar__icontains=feature_name)
+                self._fuzzy_q("unit_type__name_en", unit_type_name)
+                | self._fuzzy_q("unit_type__name_ar", unit_type_name)
             )
 
         min_price = self._safe_float(filters.get("min_price"))
@@ -137,8 +145,18 @@ class IntentExecutor:
         max_price = self._safe_float(filters.get("max_price"))
         if max_price is not None:
             qs = qs.filter(original_price__lte=max_price)
+        
+        budget = self._safe_float(filters.get("budget"))
+        if budget is not None:
+            # If explicit budget is "around X", provide a range.
+            # E.g. 3M => 2.4M to 3.6M
+            lower = budget * 0.8
+            upper = budget * 1.2
+            qs = qs.filter(original_price__gte=lower, original_price__lte=upper)
 
         min_area = self._safe_float(filters.get("min_area"))
+        if min_area is not None:
+            qs = qs.filter(area_sqm__gte=min_area)
         if min_area is not None:
             qs = qs.filter(area_sqm__gte=min_area)
 
@@ -149,17 +167,17 @@ class IntentExecutor:
         query = self._extract_query(filters, message)
         if query:
             qs = qs.filter(
-                Q(title_en__icontains=query)
-                | Q(title_ar__icontains=query)
-                | Q(project__title_en__icontains=query)
-                | Q(project__title_ar__icontains=query)
+                self._fuzzy_q("title_en", query)
+                | self._fuzzy_q("title_ar", query)
+                | self._fuzzy_q("project__title_en", query)
+                | self._fuzzy_q("project__title_ar", query)
                 | Q(project__slug__icontains=query)
-                | Q(project__country__name_en__icontains=query)
-                | Q(project__country__name_ar__icontains=query)
-                | Q(project__city__name_en__icontains=query)
-                | Q(project__city__name_ar__icontains=query)
-                | Q(developer__name_en__icontains=query)
-                | Q(developer__name_ar__icontains=query)
+                | self._fuzzy_q("project__country__name_en", query)
+                | self._fuzzy_q("project__country__name_ar", query)
+                | self._fuzzy_q("project__city__name_en", query)
+                | self._fuzzy_q("project__city__name_ar", query)
+                | self._fuzzy_q("developer__name_en", query)
+                | self._fuzzy_q("developer__name_ar", query)
                 | Q(developer__slug__icontains=query)
             )
 
@@ -201,8 +219,8 @@ class IntentExecutor:
             status=UnitStatus.APPROVED,
             is_active=True,
         ).select_related("project", "unit_type").prefetch_related("features").filter(
-            Q(title_en__icontains=unit_name)
-            | Q(title_ar__icontains=unit_name)
+            self._fuzzy_q("title_en", unit_name)
+            | self._fuzzy_q("title_ar", unit_name)
         ).first()
         return self._serialize_unit_detail(u) if u else None
 
@@ -234,30 +252,32 @@ class IntentExecutor:
         country = self._as_text(filters.get("country_name"))
         if country:
             qs = qs.filter(
-                Q(country__name_en__icontains=country)
-                | Q(country__name_ar__icontains=country)
+                self._fuzzy_q("country__name_en", country)
+                | self._fuzzy_q("country__name_ar", country)
             )
 
         city = self._as_text(filters.get("city_name"))
         if city:
             qs = qs.filter(
-                Q(city__name_en__icontains=city)
-                | Q(city__name_ar__icontains=city)
+                self._fuzzy_q("city__name_en", city)
+                | self._fuzzy_q("city__name_ar", city)
             )
 
         developer_name = self._as_text(filters.get("developer_name"))
         if developer_name:
             qs = qs.filter(
-                Q(developer__name_en__icontains=developer_name)
-                | Q(developer__name_ar__icontains=developer_name)
+                self._fuzzy_q("developer__name_en", developer_name)
+                | self._fuzzy_q("developer__name_ar", developer_name)
                 | Q(developer__slug__icontains=developer_name)
             )
 
         project_name = self._as_text(filters.get("project_name"))
+        if not project_name:
+            project_name = self._extract_project_name_from_message(message)
         if project_name:
             qs = qs.filter(
-                Q(title_en__icontains=project_name)
-                | Q(title_ar__icontains=project_name)
+                self._fuzzy_q("title_en", project_name)
+                | self._fuzzy_q("title_ar", project_name)
                 | Q(slug__icontains=project_name)
             )
 
@@ -268,15 +288,15 @@ class IntentExecutor:
         query = self._extract_query(filters, message)
         if query:
             qs = qs.filter(
-                Q(title_en__icontains=query)
-                | Q(title_ar__icontains=query)
+                self._fuzzy_q("title_en", query)
+                | self._fuzzy_q("title_ar", query)
                 | Q(slug__icontains=query)
-                | Q(country__name_en__icontains=query)
-                | Q(country__name_ar__icontains=query)
-                | Q(city__name_en__icontains=query)
-                | Q(city__name_ar__icontains=query)
-                | Q(developer__name_en__icontains=query)
-                | Q(developer__name_ar__icontains=query)
+                | self._fuzzy_q("country__name_en", query)
+                | self._fuzzy_q("country__name_ar", query)
+                | self._fuzzy_q("city__name_en", query)
+                | self._fuzzy_q("city__name_ar", query)
+                | self._fuzzy_q("developer__name_en", query)
+                | self._fuzzy_q("developer__name_ar", query)
                 | Q(developer__slug__icontains=query)
             )
 
@@ -315,17 +335,23 @@ class IntentExecutor:
         }
 
     def _recommend_units(self):
+        # Default recommendation logic (only if no specific filters)
         snapshot = refresh_customer_recommendation_snapshot(self.user)
         unit_ids = list(getattr(snapshot, "recommendation_unit_ids", []) or [])
         if not unit_ids:
             return []
 
-        order = {unit_id: idx for idx, unit_id in enumerate(unit_ids)}
-        rows = list(
+        # Fetch the unit objects manually to preserve order/sort if needed, or just by ID
+        qs = (
             Unit.objects.filter(id__in=unit_ids, status=UnitStatus.APPROVED, is_active=True)
-            .select_related("project")
+            .select_related("project", "project__country", "project__city", "developer", "unit_type")
         )
-        rows.sort(key=lambda row: order.get(row.id, 9999))
+        # Convert to list and serialize
+        rows = list(qs)
+        # Sort by the original order in unit_ids (if provided)
+        # Create a mapping first
+        order_map = {uid: idx for idx, uid in enumerate(unit_ids)}
+        rows.sort(key=lambda row: order_map.get(row.id, 9999))
         return [self._serialize_unit(row) for row in rows[:10]]
 
     def _create_inquiry(self, filters, message):
@@ -416,6 +442,8 @@ class IntentExecutor:
             )
 
         project_name = self._as_text(filters.get("project_name"))
+        if not project_name:
+            project_name = self._extract_project_name_from_message(message)
         query = project_name or self._extract_query(filters, message)
         if not query:
             return None
@@ -524,6 +552,12 @@ class IntentExecutor:
             r"project\s+([a-z0-9\s\-]+)",
             r"unit\s+([a-z0-9\s\-]+)",
             r"in\s+([a-z0-9\s\-]+)",
+            r"مشروع\s+([^\n\r]+)",
+            r"مدينة\s+([^\n\r]+)",
+            r"بلد\s+([^\n\r]+)",
+            r"دولة\s+([^\n\r]+)",
+            r"وحدة\s+([^\n\r]+)",
+            r"مطو\w+\s+([^\n\r]+)",
         ]
         for pattern in keyword_patterns:
             match = re.search(pattern, lowered)
@@ -531,6 +565,18 @@ class IntentExecutor:
                 return match.group(1).strip()[:120]
 
         return text[:120]
+
+    @staticmethod
+    def _extract_project_name_from_message(message: str | None) -> str:
+        if not message:
+            return ""
+        match = re.search(r"مشروع\s+([^\n\r]+)", message)
+        if match:
+            return match.group(1).strip()
+        match = re.search(r"project\s+(.+)$", message, re.IGNORECASE)
+        if match:
+            return match.group(1).strip()
+        return ""
 
     def _extract_phone(self, filters, message: str) -> str | None:
         phone = self._as_text(filters.get("phone"))
@@ -591,9 +637,22 @@ class IntentExecutor:
         except (TypeError, ValueError):
             return None
 
-    def _serialize_unit_detail(self, u: Unit | None) -> dict | None:
-        if not u:
-            return None
+    def _serialize_project(self, p: Project):
+        return {
+            "id": p.id,
+            "title_en": p.title_en,
+            "title_ar": p.title_ar,
+            "slug": p.slug,
+            "country_name_en": getattr(getattr(p, "country", None), "name_en", None),
+            "country_name_ar": getattr(getattr(p, "country", None), "name_ar", None),
+            "city_name_en": getattr(getattr(p, "city", None), "name_en", None),
+            "city_name_ar": getattr(getattr(p, "city", None), "name_ar", None),
+            "starting_price": str(p.starting_price),
+            "developer_name_en": p.developer.name_en if p.developer else None,
+            "developer_name_ar": p.developer.name_ar if p.developer else None,
+        }
+
+    def _serialize_unit(self, u: Unit):
         return {
             "id": u.id,
             "title_en": u.title_en,
@@ -601,8 +660,24 @@ class IntentExecutor:
             "price": str(u.original_price),
             "project_name_en": u.project.title_en if u.project else None,
             "project_name_ar": u.project.title_ar if u.project else None,
+            "country_name_en": getattr(getattr(u.project, "country", None), "name_en", None),
+            "country_name_ar": getattr(getattr(u.project, "country", None), "name_ar", None),
+            "city_name_en": getattr(getattr(u.project, "city", None), "name_en", None),
+            "city_name_ar": getattr(getattr(u.project, "city", None), "name_ar", None),
             "unit_type_en": u.unit_type.name_en if u.unit_type else None,
             "unit_type_ar": u.unit_type.name_ar if u.unit_type else None,
+        }
+
+    def _serialize_unit_detail(self, u: Unit | None) -> dict | None:
+        if not u:
+            return None
+        base = self._serialize_unit(u)
+        base.update({
+            "description_en": u.description_en,
+            "description_ar": u.description_ar,
+            "area_sqm": u.area_sqm,
+            "bedrooms": u.bedrooms,
+            "bathrooms": u.bathrooms,
             "features": [
                 {
                     "id": f.id,
@@ -611,7 +686,11 @@ class IntentExecutor:
                 }
                 for f in u.features.all()
             ],
-        }
+            # Ensure these are present if not already in base (depending on implementation evolution)
+            "unit_type_en": u.unit_type.name_en if u.unit_type else None,
+            "unit_type_ar": u.unit_type.name_ar if u.unit_type else None,
+        })
+        return base
 
     @staticmethod
     def _extract_unit_name_from_message(message: str | None) -> str:
