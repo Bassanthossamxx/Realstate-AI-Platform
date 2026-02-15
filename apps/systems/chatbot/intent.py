@@ -1,8 +1,10 @@
+"""Intent extraction from user messages using LLM."""
 import json
 from .schemas import IntentPayload, ALLOWED_INTENTS
 
 
 class IntentExtractor:
+    """Extracts intent and filters from user messages using LLM."""
 
     def __init__(self, *, client, session, context_manager):
         self.client = client

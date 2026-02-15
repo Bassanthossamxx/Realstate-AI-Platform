@@ -1,7 +1,9 @@
+"""Natural language response generation using LLM."""
 import json
 
 
 class ResponseGenerator:
+    """Generates natural language responses from structured data."""
 
     def __init__(self, *, client, session, context_manager):
         self.client = client

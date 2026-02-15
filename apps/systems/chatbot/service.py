@@ -1,3 +1,4 @@
+"""Main chatbot service orchestrating intent extraction, execution, and response generation."""
 from __future__ import annotations
 
 import time
@@ -11,9 +12,16 @@ from apps.systems.models import ChatMessage, ChatSession
 from apps.projects.models import Project
 from apps.units.models import Unit
 from apps.core.choices import ProjectStatus, UnitStatus
-from .client import OpenAIClient
+from .client import OpenAIClient, OpenAIClientError
 from .intent import IntentExtractor
-from .schemas import IntentPayload
+from .schemas import (
+    IntentPayload, 
+    HUMAN_SUPPORT_KEYWORDS,
+    INQUIRY_STATUS_MISSING_TARGET,
+    INQUIRY_STATUS_MISSING_BOTH,
+    INQUIRY_STATUS_MISSING_PHONE,
+    INQUIRY_STATUS_MISSING_UNIT_TYPE,
+)
 from .executor import IntentExecutor
 from .responder import ResponseGenerator
 from .context import ConversationContextManager
@@ -23,10 +31,26 @@ logger = logging.getLogger(__name__)
 
 
 class ChatbotService:
+    """Main chatbot service for handling customer conversations."""
 
-    LOW_CONFIDENCE_THRESHOLD = 0.45
+    # Number of suggested items when no results found
+    SUGGESTION_LIMIT = 3
+    
+    # Default fallback messages by language
+    FALLBACK_MESSAGES = {
+        "en": "I'm having trouble processing your request. Please try again or contact our support team.",
+        "ar": "أواجه مشكلة في معالجة طلبك. يرجى المحاولة مرة أخرى أو التواصل مع فريق الدعم.",
+    }
 
     def __init__(self, *, user, session: ChatSession, user_agent: str = ""):
+        """
+        Initialize chatbot service.
+        
+        Args:
+            user: Current user
+            session: Chat session
+            user_agent: User agent string for tracking
+        """
         self.user = user
         self.session = session
         self.user_agent = user_agent
@@ -56,6 +80,15 @@ class ChatbotService:
     # ==============================
 
     def handle_user_message(self, *, message: str) -> dict[str, Any]:
+        """
+        Handle incoming user message and generate response.
+        
+        Args:
+            message: User's message text
+            
+        Returns:
+            dict: Response containing message, intent, data, and metadata
+        """
         started = time.perf_counter()
 
         self._ensure_language(message)
@@ -78,7 +111,7 @@ class ChatbotService:
                 payload = self.intent_extractor.extract(message)
 
             # 2️⃣ Low confidence handling
-            if payload.confidence < self.LOW_CONFIDENCE_THRESHOLD:
+            if payload.is_low_confidence():
                 return self._low_confidence(payload)
 
             # 3️⃣ Execute business logic (ORM only)
@@ -107,8 +140,13 @@ class ChatbotService:
                 },
             }
 
+        except OpenAIClientError as exc:
+            logger.error("OpenAI client error: %s", exc)
+            fallback = True
+            response = self._error_response()
+            
         except Exception as exc:
-            logger.exception("Chatbot failure: %s", exc)
+            logger.exception("Unexpected chatbot failure: %s", exc)
             fallback = True
             response = self._error_response()
 
@@ -133,18 +171,18 @@ class ChatbotService:
 
         return response
 
-    def _forced_inquiry_intent(self, message: str):
+    def _forced_inquiry_intent(self, message: str) -> IntentPayload | None:
+        """
+        Check if user explicitly requests human support.
+        
+        Args:
+            message: User message
+            
+        Returns:
+            IntentPayload for inquiry if human support keywords detected, None otherwise
+        """
         text = (message or "").lower()
-        keywords = [
-            "human support",
-            "call me",
-            "contact me",
-            "talk to agent",
-            "sales",
-            "support",
-            "help me",
-        ]
-        if any(keyword in text for keyword in keywords):
+        if any(keyword in text for keyword in HUMAN_SUPPORT_KEYWORDS):
             return IntentPayload(
                 intent="create_inquiry",
                 confidence=1.0,
@@ -152,7 +190,16 @@ class ChatbotService:
             )
         return None
 
-    def _pending_inquiry_intent(self, message: str):
+    def _pending_inquiry_intent(self, message: str) -> IntentPayload | None:
+        """
+        Check if there's a pending incomplete inquiry.
+        
+        Args:
+            message: User message
+            
+        Returns:
+            IntentPayload for inquiry if pending, None otherwise
+        """
         last = (
             self.session.messages.filter(
                 role=ChatMessage.ROLE_ASSISTANT,
@@ -163,13 +210,16 @@ class ChatbotService:
         )
         if not last:
             return None
+            
         inquiry = (last.metadata or {}).get("inquiry") or {}
         status = inquiry.get("status")
+        
+        # Check if inquiry is incomplete
         if status in {
-            "missing_target",
-            "missing_target_and_phone",
-            "missing_phone",
-            "missing_unit_type",
+            INQUIRY_STATUS_MISSING_TARGET,
+            INQUIRY_STATUS_MISSING_BOTH,
+            INQUIRY_STATUS_MISSING_PHONE,
+            INQUIRY_STATUS_MISSING_UNIT_TYPE,
         }:
             return IntentPayload(
                 intent="create_inquiry",
@@ -179,13 +229,23 @@ class ChatbotService:
         return None
 
     def _attach_suggestions(self, data: dict[str, Any], intent: str) -> dict[str, Any]:
+        """
+        Attach suggested projects/units when no results found.
+        
+        Args:
+            data: Current response data
+            intent: Current intent
+            
+        Returns:
+            dict: Data enriched with suggestions
+        """
         enriched = dict(data or {})
 
         if intent in {"project_details", "general_question"}:
             projects = list(
                 Project.objects.select_related("country", "city", "developer")
                 .filter(status=ProjectStatus.APPROVED, is_active=True)
-                .order_by("-created_at")[:3]
+                .order_by("-created_at")[:self.SUGGESTION_LIMIT]
             )
             if projects:
                 enriched["suggested_projects"] = [
@@ -206,7 +266,7 @@ class ChatbotService:
             units = list(
                 Unit.objects.select_related("project")
                 .filter(status=UnitStatus.APPROVED, is_active=True)
-                .order_by("-created_at")[:3]
+                .order_by("-created_at")[:self.SUGGESTION_LIMIT]
             )
             if units:
                 enriched["suggested_units"] = [
@@ -227,7 +287,8 @@ class ChatbotService:
     # UTILITIES
     # ==============================
 
-    def _ensure_language(self, message: str):
+    def _ensure_language(self, message: str) -> None:
+        """Detect and update session language based on message content."""
         detected = self._detect_language(message)
         if not detected:
             return
@@ -238,6 +299,15 @@ class ChatbotService:
 
     @staticmethod
     def _detect_language(message: str) -> str | None:
+        """
+        Detect language from message text.
+        
+        Args:
+            message: User message
+            
+        Returns:
+            'ar' for Arabic, 'en' for English, None if unclear
+        """
         # Arabic takes precedence when we see Arabic script.
         if any("\u0600" <= c <= "\u06FF" for c in message):
             return ChatSession.LANGUAGE_AR
@@ -246,16 +316,31 @@ class ChatbotService:
             return ChatSession.LANGUAGE_EN
         return None
 
-    def _ensure_session_title(self, message: str):
+    def _ensure_session_title(self, message: str) -> None:
+        """Set session title from first message if not already set."""
         if self.session.title:
             return
         self.session.title = message[:120]
         self.session.save(update_fields=["title"])
 
-    def _low_confidence(self, payload):
+    def _low_confidence(self, payload: IntentPayload) -> dict:
+        """
+        Handle low-confidence intent classification.
+        
+        Args:
+            payload: Intent payload with clarification question
+            
+        Returns:
+            dict: Response asking for clarification
+        """
+        language = self.session.language or "en"
+        default_msg = (
+            "Could you please clarify your request?" if language == "en"
+            else "هل يمكنك توضيح طلبك من فضلك؟"
+        )
+        
         return {
-            "message": payload.clarification_question
-            or "Please clarify your request.",
+            "message": payload.clarification_question or default_msg,
             "intent": "general_question",
             "data": {},
             "meta": {
@@ -266,9 +351,18 @@ class ChatbotService:
             },
         }
 
-    def _error_response(self):
+    def _error_response(self) -> dict:
+        """
+        Generate fallback error response.
+        
+        Returns:
+            dict: Generic error response
+        """
+        language = self.session.language or "en"
+        message = self.FALLBACK_MESSAGES.get(language, self.FALLBACK_MESSAGES["en"])
+        
         return {
-            "message": "Something went wrong. Please try again.",
+            "message": message,
             "intent": "general_question",
             "data": {},
             "meta": {

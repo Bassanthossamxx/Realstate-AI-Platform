@@ -1,5 +1,21 @@
+"""Intent execution logic with ORM queries and business rules.
+
+This module contains the IntentExecutor class responsible for:
+- Executing chatbot intents (search, recommend, details, compare, inquire)
+- Applying fuzzy search with PostgreSQL trigram matching
+- Implementing business rules (budget ranges, approval status, active filters)
+- Creating customer inquiries with proper validation
+- Logging events and refreshing recommendations
+
+Key Features:
+- Bilingual support (English/Arabic)
+- Budget flexibility (±20% range)
+- Fuzzy matching for typos and variations
+- Comprehensive error handling and logging
+"""
 from typing import Tuple, Dict, Any
 import re
+import logging
 
 from django.db.models import Q
 
@@ -11,11 +27,47 @@ from apps.users.models import CustomerInquiry
 from apps.systems.models import ChatSession
 from apps.systems.utils import log_event
 from apps.systems.recommendations import refresh_customer_recommendation_snapshot
+from .schemas import (
+    BUDGET_RANGE_LOWER,
+    BUDGET_RANGE_UPPER,
+    INQUIRY_STATUS_CREATED,
+    INQUIRY_STATUS_MISSING_PHONE,
+    INQUIRY_STATUS_MISSING_TARGET,
+    INQUIRY_STATUS_MISSING_BOTH,
+    INQUIRY_STATUS_MISSING_UNIT_TYPE,
+)
+
+
+logger = logging.getLogger(__name__)
 
 
 class IntentExecutor:
+    """Executes chatbot intents with database queries.
+    
+    This class handles all database operations for chatbot intents including:
+    - Unit search and recommendations with fuzzy matching
+    - Entity detail retrieval (units, projects, developers)
+    - Unit comparison
+    - Customer inquiry creation and validation
+    
+    Attributes:
+        user: The current user (authenticated or anonymous)
+        session: The current chat session
+    """
+
+    # Result limits
+    UNIT_SEARCH_LIMIT = 10
+    PROJECT_SEARCH_LIMIT = 10
+    RECOMMENDATION_LIMIT = 10
 
     def __init__(self, *, user, session: ChatSession):
+        """
+        Initialize intent executor.
+        
+        Args:
+            user: Current user
+            session: Chat session
+        """
         self.user = user
         self.session = session
 
@@ -24,6 +76,16 @@ class IntentExecutor:
     # ============================================
 
     def execute(self, payload, message: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+        """
+        Execute intent and return structured data.
+        
+        Args:
+            payload: Intent payload with filters
+            message: Original user message
+            
+        Returns:
+            Tuple of (data dict, metadata dict)
+        """
         intent = payload.intent
         filters = payload.filters or {}
 
@@ -70,15 +132,41 @@ class IntentExecutor:
 
     def _fuzzy_q(self, field: str, value: str) -> Q:
         """
-        Returns a Q object matching value against field using both
-        icontains (exact substring) and trigram_similar (fuzzy).
-        Requires pg_trgm extension on PostgreSQL.
+        Returns a Q object for fuzzy + exact matching.
+        
+        Combines exact substring matching (icontains) with trigram similarity
+        for handling typos and variations in both Arabic and English.
+        
+        Args:
+            field: Django ORM field path (e.g., 'project__title_en')
+            value: Search value
+            
+        Returns:
+            Q object for filtering
         """
         if not value:
             return Q()
         return Q(**{f"{field}__icontains": value}) | Q(**{f"{field}__trigram_similar": value})
 
     def _search_units(self, filters, message: str):
+        """
+        Search for units based on filters with fuzzy matching.
+        
+        Applies comprehensive filters including:
+        - Location (city, country)
+        - Project and developer names
+        - Unit type and features
+        - Price range (budget with ±20% flexibility or hard max_price)
+        - Area range (min/max square meters)
+        - General query matching across multiple fields
+        
+        Args:
+            filters: Dict of search filters from intent extraction
+            message: Original user message for fallback matching
+            
+        Returns:
+            List of serialized unit dicts (up to UNIT_SEARCH_LIMIT)
+        """
         qs = Unit.objects.select_related(
             "project", "project__country", "project__city", "developer", "unit_type"
         ).filter(status=UnitStatus.APPROVED, is_active=True)
@@ -148,10 +236,9 @@ class IntentExecutor:
         
         budget = self._safe_float(filters.get("budget"))
         if budget is not None:
-            # If explicit budget is "around X", provide a range.
-            # E.g. 3M => 2.4M to 3.6M
-            lower = budget * 0.8
-            upper = budget * 1.2
+            # If explicit budget is "around X", provide a range (±20%)
+            lower = budget * BUDGET_RANGE_LOWER
+            upper = budget * BUDGET_RANGE_UPPER
             qs = qs.filter(original_price__gte=lower, original_price__lte=upper)
 
         min_area = self._safe_float(filters.get("min_area"))
@@ -187,14 +274,17 @@ class IntentExecutor:
                 "title_en": u.title_en,
                 "title_ar": u.title_ar,
                 "price": str(u.original_price),
+                "area_sqm": u.area_sqm,
                 "project_name_en": u.project.title_en if u.project else None,
                 "project_name_ar": u.project.title_ar if u.project else None,
                 "country_name_en": getattr(getattr(u.project, "country", None), "name_en", None),
                 "country_name_ar": getattr(getattr(u.project, "country", None), "name_ar", None),
                 "city_name_en": getattr(getattr(u.project, "city", None), "name_en", None),
                 "city_name_ar": getattr(getattr(u.project, "city", None), "name_ar", None),
+                "unit_type_en": u.unit_type.name_en if u.unit_type else None,
+                "unit_type_ar": u.unit_type.name_ar if u.unit_type else None,
             }
-            for u in qs[:10]
+            for u in qs[:self.UNIT_SEARCH_LIMIT]
         ]
 
     def _unit_details(self, filters, message: str):
@@ -300,7 +390,7 @@ class IntentExecutor:
                 | Q(developer__slug__icontains=query)
             )
 
-        rows = list(qs.order_by("-created_at")[:10])
+        rows = list(qs.order_by("-created_at")[:self.PROJECT_SEARCH_LIMIT])
         return [self._serialize_project(row) for row in rows]
 
     def _developer_details(self, filters, message: str):
@@ -335,10 +425,16 @@ class IntentExecutor:
         }
 
     def _recommend_units(self):
-        # Default recommendation logic (only if no specific filters)
+        """
+        Get personalized unit recommendations for user.
+        
+        Returns:
+            List of recommended unit dicts
+        """
         snapshot = refresh_customer_recommendation_snapshot(self.user)
         unit_ids = list(getattr(snapshot, "recommendation_unit_ids", []) or [])
         if not unit_ids:
+            logger.info("No recommendations available for user %s", self.user.id)
             return []
 
         # Fetch the unit objects manually to preserve order/sort if needed, or just by ID
@@ -352,23 +448,44 @@ class IntentExecutor:
         # Create a mapping first
         order_map = {uid: idx for idx, uid in enumerate(unit_ids)}
         rows.sort(key=lambda row: order_map.get(row.id, 9999))
-        return [self._serialize_unit(row) for row in rows[:10]]
+        return [self._serialize_unit(row) for row in rows[:self.RECOMMENDATION_LIMIT]]
 
     def _create_inquiry(self, filters, message):
+        """
+        Create customer inquiry for human support.
+        
+        Args:
+            filters: Extracted filters
+            message: User message
+            
+        Returns:
+            Tuple of (data dict, metadata dict) with inquiry status
+        """
         phone = self._extract_phone(filters, message)
         project = self._find_project(filters, message)
         unit = self._find_unit(filters, message)
 
+        # Case 1: Missing both phone and target
         has_target = bool(project or unit)
         if not phone and not has_target:
-            return {"inquiry": {"created": False, "status": "missing_target_and_phone"}}, {"result_count": 0}
+            return (
+                {"inquiry": {"created": False, "status": INQUIRY_STATUS_MISSING_BOTH}},
+                {"result_count": 0},
+            )
+            
+        # Case 2: Missing only phone
         if not phone:
-            return {"inquiry": {"created": False, "status": "missing_phone"}}, {"result_count": 0}
+            return (
+                {"inquiry": {"created": False, "status": INQUIRY_STATUS_MISSING_PHONE}},
+                {"result_count": 0},
+            )
+            
+        # Case 3: Missing only target
         if not has_target:
             return {
                 "inquiry": {
                     "created": False,
-                    "status": "missing_target",
+                    "status": INQUIRY_STATUS_MISSING_TARGET,
                     "phone_masked": self._mask_phone(phone),
                 }
             }, {"result_count": 0}
@@ -378,39 +495,59 @@ class IntentExecutor:
             return {
                 "inquiry": {
                     "created": False,
-                    "status": "missing_unit_type",
+                    "status": INQUIRY_STATUS_MISSING_UNIT_TYPE,
                     "phone_masked": self._mask_phone(phone),
                 }
             }, {"result_count": 0}
 
-        inquiry = CustomerInquiry.objects.create(
-            customer=self.user if getattr(self.user, "is_authenticated", False) else None,
-            phone=phone,
-            message=message.strip(),
-            interested_in=unit_type if unit_type else None,
-            project=project,
-            unit_id=unit.id if unit else None,
-        )
+        # Create inquiry with error handling
+        try:
+            inquiry = CustomerInquiry.objects.create(
+                customer=self.user if getattr(self.user, "is_authenticated", False) else None,
+                phone=phone,
+                message=message.strip(),
+                interested_in=unit_type if unit_type else None,
+                project=project,
+                unit_id=unit.id if unit else None,
+            )
+            logger.info(
+                f"Created inquiry {inquiry.id} for user {self.user.id if self.user else 'anonymous'} "
+                f"with phone {self._mask_phone(phone)}"
+            )
+        except Exception as e:
+            logger.error(f"Failed to create inquiry: {e}")
+            return {
+                "inquiry": {
+                    "created": False,
+                    "status": "error",
+                    "error": "Failed to create inquiry",
+                }
+            }, {"result_count": 0}
 
+        # Log inquiry event
         target_entity = EntityType.PROJECT if project else EntityType.UNIT
         target_id = project.id if project else (unit.id if unit else None)
-        log_event(
-            user=self.user,
-            user_agent="",
-            event_type=EventType.INQUIRY,
-            entity_type=target_entity,
-            entity_id=target_id,
-            metadata={
-                "inquiry_id": inquiry.id,
-                "project_id": project.id if project else None,
-                "unit_id": unit.id if unit else None,
-            },
-        )
+        try:
+            log_event(
+                user=self.user,
+                user_agent="",
+                event_type=EventType.INQUIRY,
+                entity_type=target_entity,
+                entity_id=target_id,
+                metadata={
+                    "inquiry_id": inquiry.id,
+                    "project_id": project.id if project else None,
+                    "unit_id": unit.id if unit else None,
+                    "source": "chatbot",
+                },
+            )
+        except Exception as e:
+            logger.warning(f"Failed to log inquiry event: {e}")
 
         return {
             "inquiry": {
                 "created": True,
-                "status": "created",
+                "status": INQUIRY_STATUS_CREATED,
                 "contact_eta_hours": 24,
                 "phone_masked": self._mask_phone(phone),
                 "project": self._serialize_project(project) if project else None,
@@ -722,6 +859,7 @@ class IntentExecutor:
         )
 
     def _find_unit_by_identifier(self, unit_id: int | None, name: str | None):
+        """Find unit by ID or name with fuzzy matching support."""
         if unit_id:
             return Unit.objects.filter(
                 id=unit_id,
@@ -730,10 +868,10 @@ class IntentExecutor:
             ).first()
         if not name:
             return None
+        # Use fuzzy matching for better name-based unit discovery
         return Unit.objects.filter(
             status=UnitStatus.APPROVED,
             is_active=True,
         ).filter(
-            Q(title_en__icontains=name)
-            | Q(title_ar__icontains=name)
+            self._fuzzy_q("title_en", name) | self._fuzzy_q("title_ar", name)
         ).first()
