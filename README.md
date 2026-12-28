@@ -4,6 +4,7 @@ Django REST backend for an Egyptian real-estate marketplace. It powers the publi
 
 **Stack:** Python · Django 6 · Django REST Framework · PostgreSQL (pg_trgm, unaccent) · SimpleJWT · OpenAI API · drf-spectacular · Docker · Gunicorn · DigitalOcean
 
+
 ---
 
 ## Backend
